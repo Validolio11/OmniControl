@@ -25,6 +25,7 @@ public sealed class LightController(Func<ILightPipe?> open, TimeProvider? time =
     private ILightPipe? _pipe;
     private long? _last, _restFrom;
     private int _failures;
+    private bool _disposed;
 
     public string LastError { get; private set; } = string.Empty;
 
@@ -58,6 +59,7 @@ public sealed class LightController(Func<ILightPipe?> open, TimeProvider? time =
     {
         lock (_gate)
         {
+            if (_disposed) return default;
             if (_restFrom is { } from)
             {
                 if (_time.GetElapsedTime(from) < Rest) return default;
@@ -97,9 +99,9 @@ public sealed class LightController(Func<ILightPipe?> open, TimeProvider? time =
 
     private void Close()
     {
-        try { _pipe?.Dispose(); } catch (IOException) { }
+        try { _pipe?.Dispose(); } catch (Exception ex) when (ex is IOException or ObjectDisposedException or Win32Exception) { }
         _pipe = null;
     }
 
-    public void Dispose() { lock (_gate) Close(); }
+    public void Dispose() { lock (_gate) { _disposed = true; Close(); } }
 }

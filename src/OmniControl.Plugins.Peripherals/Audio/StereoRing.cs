@@ -8,13 +8,13 @@ public sealed class StereoRing(int capacityPowerOfTwo)
 {
     private readonly float[] _data = new float[capacityPowerOfTwo * 2];
     private readonly int _mask = capacityPowerOfTwo - 1;
-    private long _write;
+    private long _write, _floor;
     private double _read;
 
     /// <summary>Frames ready to be read. Three are kept back for the interpolation.</summary>
     public int Available => (int)Math.Max(0, _write - (long)_read - 3);
 
-    public void Clear() => _read = _write;
+    public void Clear() => (_read, _floor) = (_write, _write);
 
     public void Write(ReadOnlySpan<float> frames)
     {
@@ -47,5 +47,5 @@ public sealed class StereoRing(int capacityPowerOfTwo)
         return done;
     }
 
-    private float At(long frame, int channel) => frame < 0 ? 0 : _data[(int)(frame & _mask) * 2 + channel];
+    private float At(long frame, int channel) => frame < _floor ? 0 : _data[(int)(frame & _mask) * 2 + channel];
 }

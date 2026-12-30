@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
@@ -125,7 +126,25 @@ namespace OmniControl.Setup
 
         // ===== The program =====
 
-        private static Process[] Running() => Process.GetProcessesByName(Name).Where(p => p.Id != Process.GetCurrentProcess().Id).ToArray();
+        private static Process[] Running()
+        {
+            int self;
+            using (var current = Process.GetCurrentProcess()) self = current.Id;
+            var found = new List<Process>();
+            foreach (var p in Process.GetProcessesByName(Name))
+            {
+                if (p.Id == self) p.Dispose();
+                else found.Add(p);
+            }
+            return found.ToArray();
+        }
+
+        private static bool HasRunning()
+        {
+            var running = Running();
+            foreach (var p in running) p.Dispose();
+            return running.Length > 0;
+        }
 
         /// <summary>First asked, so it gives the sound and the lights back; ended by force only when it does not listen.</summary>
         private static void StopProgram()
@@ -134,13 +153,17 @@ namespace OmniControl.Setup
             int tries = 0;
             try { if (EventWaitHandle.TryOpenExisting(ExitSignal, out var exit)) using (exit) isAsked = exit.Set(); }
             catch (Exception ex) when (ex is UnauthorizedAccessException || ex is IOException) { }
-            for (int i = 0; i < (isAsked ? 60 : 4) && Running().Length > 0; i++) Thread.Sleep(200);
+            for (int i = 0; i < (isAsked ? 60 : 4) && HasRunning(); i++) Thread.Sleep(200);
             // The oldest is the program itself. Its helper starts later and puts the sound back when the program is gone, so it gets time for that.
             for (var left = Running(); left.Length > 0; left = Running())
             {
-                var first = left.OrderBy(StartOf).First();
-                try { first.Kill(); first.WaitForExit(5000); } catch (Exception ex) when (ex is InvalidOperationException || ex is System.ComponentModel.Win32Exception) { }
-                if (!isAsked) for (int i = 0; i < 25 && Running().Length > 0; i++) Thread.Sleep(200);
+                try
+                {
+                    var first = left.OrderBy(StartOf).First();
+                    try { first.Kill(); first.WaitForExit(5000); } catch (Exception ex) when (ex is InvalidOperationException || ex is System.ComponentModel.Win32Exception) { }
+                }
+                finally { foreach (var p in left) p.Dispose(); }
+                if (!isAsked) for (int i = 0; i < 25 && HasRunning(); i++) Thread.Sleep(200);
                 if (++tries > 8) throw new InvalidOperationException("Програма не закривається. Закрийте її й спробуйте ще раз.");
             }
         }
@@ -157,11 +180,15 @@ namespace OmniControl.Setup
             for (int i = 0; i < 120; i++)
             {
                 Thread.Sleep(250);
-                if (!EventWaitHandle.TryOpenExisting(ShowSignal, out var show)) continue;
-                show.Dispose();
+                try
+                {
+                    if (!EventWaitHandle.TryOpenExisting(ShowSignal, out var show)) continue;
+                    show.Dispose();
+                }
+                catch (Exception ex) when (ex is UnauthorizedAccessException || ex is IOException) { continue; }
                 // It has made its window; one that falls over at once does so now.
                 Thread.Sleep(3000);
-                return Running().Length > 0;
+                return HasRunning();
             }
             return false;
         }

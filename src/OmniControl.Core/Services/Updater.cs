@@ -13,7 +13,7 @@ public sealed record NewVersion(Version Version, string Notes, string SetupUrl, 
 /// a file is trusted only for its signature: the key for it is not on GitHub, and a stolen account is not enough to replace it.
 /// Nothing about the computer is sent.
 /// </summary>
-public sealed class Updater(HttpMessageHandler? net = null, string? publicKey = null)
+public sealed class Updater(HttpMessageHandler? net = null, string? publicKey = null) : IDisposable
 {
     public const string Page = "https://github.com/Validolio11/OmniControl/releases/latest";
     private const string Question = "https://api.github.com/repos/Validolio11/OmniControl/releases/latest";
@@ -37,7 +37,7 @@ public sealed class Updater(HttpMessageHandler? net = null, string? publicKey = 
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
         limit.CancelAfter(TimeSpan.FromSeconds(20));
-        return Parse(await _http.GetStringAsync(Question, limit.Token)) is { } found && found.Version > Whole(present) ? found : null;
+        return Parse(await _http.GetStringAsync(Question, limit.Token)) is { } found && Whole(found.Version) > Whole(present) ? found : null;
     }
 
     /// <summary>1.33 and 1.33.0.0 are the same version.</summary>
@@ -49,7 +49,7 @@ public sealed class Updater(HttpMessageHandler? net = null, string? publicKey = 
         if (document.RootElement is not { ValueKind: JsonValueKind.Object } root) return null;
         static string Text(JsonElement of, string name) => of.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
         static bool Is(JsonElement of, string name) => of.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
-        if (Is(root, "draft") || Is(root, "prerelease") || !Version.TryParse(Text(root, "tag_name").TrimStart('v'), out var version) || version.Build < 0) return null;
+        if (Is(root, "draft") || Is(root, "prerelease") || !Version.TryParse(Text(root, "tag_name").TrimStart('v', 'V'), out var version) || version.Build < 0) return null;
         if (!root.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array) return null;
 
         string setup = SetupName(version), setupUrl = "", signatureUrl = "";
@@ -70,7 +70,7 @@ public sealed class Updater(HttpMessageHandler? net = null, string? publicKey = 
     {
         Directory.CreateDirectory(folder);
         // Only one is kept: what was left from the last time is of no use.
-        foreach (var old in Directory.GetFiles(folder)) try { File.Delete(old); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        foreach (var old in Directory.GetFiles(folder, "OmniControl-Setup-*.exe")) try { File.Delete(old); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         string file = Path.Combine(folder, SetupName(update.Version));
         try
         {
@@ -80,11 +80,17 @@ public sealed class Updater(HttpMessageHandler? net = null, string? publicKey = 
                 limit.CancelAfter(TimeSpan.FromSeconds(30));
                 signature = (await _http.GetStringAsync(update.SignatureUrl, limit.Token)).Trim();
             }
-            using var response = await _http.GetAsync(update.SetupUrl, HttpCompletionOption.ResponseHeadersRead, stop);
-            response.EnsureSuccessStatusCode();
-            await using (var source = await response.Content.ReadAsStreamAsync(stop))
-            await using (var target = new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.None))
+            HttpResponseMessage response;
+            using (var connect = CancellationTokenSource.CreateLinkedTokenSource(stop))
             {
+                connect.CancelAfter(TimeSpan.FromSeconds(30));
+                response = await _http.GetAsync(update.SetupUrl, HttpCompletionOption.ResponseHeadersRead, connect.Token);
+            }
+            using (response)
+            {
+                response.EnsureSuccessStatusCode();
+                await using var source = await response.Content.ReadAsStreamAsync(stop);
+                await using var target = new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.None);
                 var buffer = new byte[1 << 17];
                 long have = 0;
                 while (true)
@@ -127,4 +133,6 @@ public sealed class Updater(HttpMessageHandler? net = null, string? publicKey = 
         }
         catch (Exception ex) when (ex is CryptographicException or FormatException or IOException or ArgumentException) { return false; }
     }
+
+    public void Dispose() => _http.Dispose();
 }

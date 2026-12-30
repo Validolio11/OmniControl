@@ -7,27 +7,40 @@ public sealed class ProcessorPower : IDisposable
 {
     private const string Counter = @"\Energy Meter(RAPL_Package0_PKG)\Power";
     private const uint AsDouble = 0x200;
-    private readonly IntPtr _query, _counter;
+    private readonly object _sync = new();
+    private IntPtr _query, _counter;
 
     public ProcessorPower()
     {
         if (PdhOpenQueryW(null, IntPtr.Zero, out _query) != 0) return;
         // Older systems do not have the counter; then the reading stays empty.
-        if (PdhAddEnglishCounterW(_query, Counter, IntPtr.Zero, out _counter) != 0) _counter = IntPtr.Zero;
+        if (PdhAddEnglishCounterW(_query, Counter, IntPtr.Zero, out _counter) != 0)
+        {
+            PdhCloseQuery(_query);
+            (_query, _counter) = (IntPtr.Zero, IntPtr.Zero);
+        }
         else PdhCollectQueryData(_query);
     }
 
     /// <summary>Average since the previous reading. The first one after the start may be empty.</summary>
     public double? Read()
     {
-        if (_counter == IntPtr.Zero || PdhCollectQueryData(_query) != 0) return null;
-        return PdhGetFormattedCounterValue(_counter, AsDouble, out _, out var value) == 0 && value.Status <= 1 && value.Number > 0
-            ? Math.Round(value.Number / 1000, 1) : null; // reported in milliwatts
+        lock (_sync)
+        {
+            if (_counter == IntPtr.Zero || _query == IntPtr.Zero || PdhCollectQueryData(_query) != 0) return null;
+            return PdhGetFormattedCounterValue(_counter, AsDouble, out _, out var value) == 0 && value.Status <= 1 && value.Number > 0
+                ? Math.Round(value.Number / 1000, 1) : null; // reported in milliwatts
+        }
     }
 
     public void Dispose()
     {
-        if (_query != IntPtr.Zero) PdhCloseQuery(_query);
+        lock (_sync)
+        {
+            if (_query == IntPtr.Zero) return;
+            PdhCloseQuery(_query);
+            (_query, _counter) = (IntPtr.Zero, IntPtr.Zero);
+        }
     }
 
     [StructLayout(LayoutKind.Explicit, Size = 16)]

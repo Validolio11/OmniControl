@@ -11,6 +11,7 @@ public sealed record NovaHeadsetSettings(int Microphone, int Sidetone, bool IsLi
 public static class NovaHeadset
 {
     private static readonly int[] ProductIds = { 0x2232, 0x2253 };
+    private static readonly object Gate = new();
     private const uint ControlUsage = 0xFFC00001;
     public const int SidetoneSteps = 10;
 
@@ -73,20 +74,23 @@ public static class NovaHeadset
 
     private static T? Open<T>(Func<HidStream, int, T?> use)
     {
-        foreach (var device in DeviceList.Local.GetHidDevices(0x1038).Where(d => ProductIds.Contains(d.ProductID)))
+        lock (Gate)
         {
-            try
+            foreach (var device in DeviceList.Local.GetHidDevices(0x1038).Where(d => ProductIds.Contains(d.ProductID)))
             {
-                if (!device.GetReportDescriptor().DeviceItems.Any(i => i.Usages.GetAllValues().Contains(ControlUsage)) || !device.TryOpen(out var stream)) continue;
-                using (stream)
+                try
                 {
-                    stream.ReadTimeout = 250;
-                    stream.WriteTimeout = 500;
-                    return use(stream, device.GetMaxOutputReportLength());
+                    if (!device.GetReportDescriptor().DeviceItems.Any(i => i.Usages.GetAllValues().Contains(ControlUsage)) || !device.TryOpen(out var stream)) continue;
+                    using (stream)
+                    {
+                        stream.ReadTimeout = 250;
+                        stream.WriteTimeout = 500;
+                        return use(stream, device.GetMaxOutputReportLength());
+                    }
                 }
+                catch (Exception ex) when (ex is IOException or TimeoutException or NotSupportedException or UnauthorizedAccessException) { }
             }
-            catch (Exception ex) when (ex is IOException or TimeoutException or NotSupportedException or UnauthorizedAccessException) { }
+            return default;
         }
-        return default;
     }
 }

@@ -189,15 +189,21 @@ public sealed class HeadsetReceiver(Core.Models.AppSettings settings, Action sav
     /// <summary>The present values are known, so the gain can be shown.</summary>
     public bool HasGain { get; private set; }
     public int Gain { get => _gain; set => Set(ref _gain, value, () => NovaHeadset.SetMicrophone(value), Tell); }
-    public int MuteLight { get => _muteLight; set { settings.HeadsetMuteLight = value; Set(ref _muteLight, value, () => NovaHeadset.SetMuteLight(value), Tell); } }
-    public int Sidetone { get => _sidetone; set { settings.HeadsetSidetone = value; Set(ref _sidetone, value, () => NovaHeadset.SetSidetone(value), Tell); } }
-    public int AutoOff { get => _autoOff; set { settings.HeadsetAutoOff = value; Set(ref _autoOff, value, () => NovaHeadset.SetAutoOff(value), Tell); } }
-    public bool Limit { get => _limit; set { settings.HeadsetVolumeLimit = value; Set(ref _limit, value, () => NovaHeadset.SetVolumeLimit(value), Tell); } }
+    public int MuteLight { get => _muteLight; set => Set(ref _muteLight, value, () => NovaHeadset.SetMuteLight(value), ok => Tell(ok, () => settings.HeadsetMuteLight = value)); }
+    public int Sidetone { get => _sidetone; set => Set(ref _sidetone, value, () => NovaHeadset.SetSidetone(value), ok => Tell(ok, () => settings.HeadsetSidetone = value)); }
+    public int AutoOff { get => _autoOff; set => Set(ref _autoOff, value, () => NovaHeadset.SetAutoOff(value), ok => Tell(ok, () => settings.HeadsetAutoOff = value)); }
+    public bool Limit { get => _limit; set => Set(ref _limit, value, () => NovaHeadset.SetVolumeLimit(value), ok => Tell(ok, () => settings.HeadsetVolumeLimit = value)); }
 
-    private void Tell(bool ok)
+    private void Tell(bool ok) => Tell(ok, null);
+
+    private void Tell(bool ok, Action? apply)
     {
-        save();
-        if (!ok) tell("Навушники не відповіли через приймач");
+        if (ok)
+        {
+            apply?.Invoke();
+            save();
+        }
+        else tell("Навушники не відповіли через приймач");
     }
 
     public async Task RefreshAsync()

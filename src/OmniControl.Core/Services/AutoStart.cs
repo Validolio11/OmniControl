@@ -155,11 +155,16 @@ public static class AutoStart
             using var process = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "schtasks.exe"), arguments)
             { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true });
             if (process == null) return (-1, "", "");
-            // Both at once: a full pipe would stop the other side.
+            // Both at once: a full pipe would stop the other side, and waiting first keeps a hung process from blocking forever.
+            var text = process.StandardOutput.ReadToEndAsync();
             var error = process.StandardError.ReadToEndAsync();
-            string text = process.StandardOutput.ReadToEnd();
-            return process.WaitForExit(10000) ? (process.ExitCode, text, error.Result) : (-1, text, "");
+            if (!process.WaitForExit(10000))
+            {
+                try { process.Kill(); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+                return (-1, "", "schtasks timed out");
+            }
+            return (process.ExitCode, text.GetAwaiter().GetResult(), error.GetAwaiter().GetResult());
         }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { return (-1, "", ex.Message); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException) { return (-1, "", ex.Message); }
     }
 }

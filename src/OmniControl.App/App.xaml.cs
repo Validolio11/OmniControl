@@ -8,11 +8,13 @@ public partial class App : System.Windows.Application
 {
     private Mutex? _singleInstanceMutex;
     private EventWaitHandle? _show, _exit;
+    private RegisteredWaitHandle? _showWait, _exitWait;
 
     protected override void OnStartup(StartupEventArgs e)
     {
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += OnUnhandledDomainException;
+        TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
 
         base.OnStartup(e);
 
@@ -34,8 +36,8 @@ public partial class App : System.Windows.Application
         MainWindow = mainWindow;
         _show = Handover.ShowSignal();
         _exit = Handover.ExitSignal();
-        ThreadPool.RegisterWaitForSingleObject(_exit, (_, _) => Dispatcher.InvokeAsync(mainWindow.ExitApplication), null, Timeout.Infinite, executeOnlyOnce: true);
-        ThreadPool.RegisterWaitForSingleObject(_show, (_, _) => Dispatcher.InvokeAsync(mainWindow.RestoreFromTray), null, Timeout.Infinite, executeOnlyOnce: false);
+        _exitWait = ThreadPool.RegisterWaitForSingleObject(_exit, (_, _) => Dispatcher.InvokeAsync(mainWindow.ExitApplication), null, Timeout.Infinite, executeOnlyOnce: true);
+        _showWait = ThreadPool.RegisterWaitForSingleObject(_show, (_, _) => Dispatcher.InvokeAsync(mainWindow.RestoreFromTray), null, Timeout.Infinite, executeOnlyOnce: false);
         if (!startMinimized)
         {
             mainWindow.Show();
@@ -57,6 +59,12 @@ public partial class App : System.Windows.Application
     {
         if (e.ExceptionObject is Exception ex)
             LogCrash(ex);
+    }
+
+    private static void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
+    {
+        LogCrash(e.Exception);
+        e.SetObserved();
     }
 
     private static void LogCrash(Exception ex)
@@ -83,6 +91,10 @@ public partial class App : System.Windows.Application
     {
         try
         {
+            _showWait?.Unregister(null);
+            _exitWait?.Unregister(null);
+            _show?.Dispose();
+            _exit?.Dispose();
             _singleInstanceMutex?.ReleaseMutex();
             _singleInstanceMutex?.Dispose();
         }

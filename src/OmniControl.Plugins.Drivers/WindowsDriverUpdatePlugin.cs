@@ -164,9 +164,13 @@ public sealed class WindowsDriverUpdatePlugin : IDriverUpdatePlugin
             installer.Updates = list;
             dynamic result = installer.Install();
             dynamic one = result.GetUpdateResult(0);
-            return (int)one.ResultCode is 2 or 3
-                ? (true, (bool)result.RebootRequired ? "Встановлено, потрібне перезавантаження" : "Встановлено")
-                : (false, $"Не встановлено, код 0x{(int)one.HResult:X8}");
+            int code = (int)one.ResultCode;
+            return code switch
+            {
+                2 => (true, (bool)result.RebootRequired ? "Встановлено, потрібне перезавантаження" : "Встановлено"),
+                3 => (true, (bool)result.RebootRequired ? "Встановлено з попередженнями, потрібне перезавантаження" : "Встановлено з попередженнями"),
+                _ => (false, $"Не встановлено, код 0x{(int)one.HResult:X8}")
+            };
         }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException or UnauthorizedAccessException)
         {
@@ -252,19 +256,22 @@ public sealed class WindowsDriverUpdatePlugin : IDriverUpdatePlugin
             try
             {
                 using var s = new ManagementObjectSearcher("SELECT Manufacturer, Product FROM Win32_BaseBoard");
-                foreach (ManagementObject o in s.Get())
-                    board = $"{o["Manufacturer"]} {o["Product"]}".Trim();
+                using var found = s.Get();
+                foreach (ManagementObject o in found)
+                    using (o) board = $"{o["Manufacturer"]} {o["Product"]}".Trim();
             }
             catch { }
 
             try
             {
                 using var s = new ManagementObjectSearcher("SELECT Name FROM Win32_VideoController");
-                foreach (ManagementObject o in s.Get())
-                {
-                    var n = o["Name"]?.ToString();
-                    if (!string.IsNullOrWhiteSpace(n)) gpus.Add(n);
-                }
+                using var found = s.Get();
+                foreach (ManagementObject o in found)
+                    using (o)
+                    {
+                        var n = o["Name"]?.ToString();
+                        if (!string.IsNullOrWhiteSpace(n)) gpus.Add(n);
+                    }
             }
             catch { }
 
@@ -332,71 +339,83 @@ public sealed class WindowsDriverUpdatePlugin : IDriverUpdatePlugin
             var suites = new (string Vendor, string App, string[] Keywords, string Tip)[]
             {
                 ("GIGABYTE", "Gigabyte Control Center (GCC)",
-                    new[] { "gcc", "gigabyte", "aorus", "gbt_", "gbservice" },
+                    new[] { "gigabyte", "aorus", "gbt_", "gbservice", "gccservice", "gcc_" },
                     "Можна безпечно вимкнути з автозавантаження — OmniControl керує WMI EC напряму."),
                 ("ASUS", "Armoury Crate / Aura",
-                    new[] { "armourycrate", "asus", "lightingservice", "roglive", "acpowernotification" },
+                    new[] { "armourycrate", "lightingservice", "roglive", "acpowernotification", "asusframework", "asusupdatecheck", "asussystem" },
                     "Для повного видалення використовуйте офіційний Armoury Crate Uninstall Tool та вимкніть опцію в BIOS."),
                 ("SteelSeries", "SteelSeries GG / Sonar",
-                    new[] { "steelseries", "sonar" },
+                    new[] { "steelseries", "sonar.vad", "ggsonar" },
                     "Збережіть профіль у пам'ять девайса та вимкніть GG з автозавантаження; для звуку використовуйте EQ у OmniControl.")
             };
 
             var processes = Process.GetProcesses();
             ServiceController[] services = Array.Empty<ServiceController>();
-            try { services = ServiceController.GetServices(); } catch { }
+            bool servicesRead = false;
+            try
+            {
+                services = ServiceController.GetServices();
+                servicesRead = true;
+            }
+            catch { }
 
             var results = new List<VendorBloatwareStatus>();
-
-            foreach (var suite in suites)
+            try
             {
-                int procCount = 0;
-                long totalBytes = 0;
-
-                foreach (var p in processes)
+                foreach (var suite in suites)
                 {
-                    try
+                    cancellationToken.ThrowIfCancellationRequested();
+                    int procCount = 0;
+                    long totalBytes = 0;
+
+                    foreach (var p in processes)
                     {
-                        var pname = p.ProcessName.ToLowerInvariant();
-                        if (suite.Keywords.Any(k => pname.Contains(k)))
+                        try
                         {
-                            procCount++;
-                            totalBytes += p.WorkingSet64;
+                            var pname = p.ProcessName.ToLowerInvariant();
+                            if (pname == "gcc" && suite.Vendor == "GIGABYTE" ? false : suite.Keywords.Any(k => pname.Contains(k)))
+                            {
+                                procCount++;
+                                totalBytes += p.WorkingSet64;
+                            }
                         }
+                        catch { }
                     }
-                    catch { }
-                }
 
-                int svcCount = 0;
-                foreach (var s in services)
-                {
-                    try
+                    int svcCount = 0;
+                    foreach (var s in services)
                     {
-                        var sname = (s.ServiceName + " " + s.DisplayName).ToLowerInvariant();
-                        if (s.Status == ServiceControllerStatus.Running &&
-                            suite.Keywords.Any(k => sname.Contains(k)))
+                        try
                         {
-                            svcCount++;
+                            var sname = (s.ServiceName + " " + s.DisplayName).ToLowerInvariant();
+                            if (s.Status == ServiceControllerStatus.Running &&
+                                suite.Keywords.Any(k => sname.Contains(k)))
+                            {
+                                svcCount++;
+                            }
                         }
+                        catch { }
                     }
-                    catch { }
-                }
 
-                results.Add(new VendorBloatwareStatus
-                {
-                    VendorName = suite.Vendor,
-                    AppName = suite.App,
-                    RunningProcessCount = procCount,
-                    MemoryUsageMb = Math.Round(totalBytes / (1024.0 * 1024.0), 1),
-                    RunningServiceCount = svcCount,
-                    Recommendation = procCount > 0 || svcCount > 0
-                        ? suite.Tip
-                        : "Чисто! Жодного фонового процесу чи служби не запущено."
-                });
+                    results.Add(new VendorBloatwareStatus
+                    {
+                        VendorName = suite.Vendor,
+                        AppName = suite.App,
+                        RunningProcessCount = procCount,
+                        MemoryUsageMb = Math.Round(totalBytes / (1024.0 * 1024.0), 1),
+                        RunningServiceCount = svcCount,
+                        Recommendation = procCount > 0 || svcCount > 0
+                            ? suite.Tip
+                            : servicesRead ? "Чисто! Жодного фонового процесу чи служби не запущено."
+                            : "Фонових процесів не знайдено (список служб Windows недоступний)."
+                    });
+                }
             }
-
-            foreach (var p in processes) p.Dispose();
-            foreach (var s in services) s.Dispose();
+            finally
+            {
+                foreach (var p in processes) p.Dispose();
+                foreach (var s in services) s.Dispose();
+            }
 
             return (IReadOnlyList<VendorBloatwareStatus>)results;
         }, cancellationToken);
@@ -430,5 +449,15 @@ public sealed class WindowsDriverUpdatePlugin : IDriverUpdatePlugin
         };
     }
 
-    public void Dispose() { }
+    public void Dispose()
+    {
+        lock (_wuLock)
+        {
+            foreach (var upd in _cachedWuUpdates.Values)
+            {
+                try { if (System.Runtime.InteropServices.Marshal.IsComObject(upd)) System.Runtime.InteropServices.Marshal.FinalReleaseComObject(upd); } catch { }
+            }
+            _cachedWuUpdates.Clear();
+        }
+    }
 }

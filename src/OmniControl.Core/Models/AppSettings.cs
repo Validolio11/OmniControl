@@ -74,7 +74,7 @@ public sealed class AppSettings
 }
 
 /// <summary>What Windows had set before the battery had to last. Kept in the settings, so it survives a crash.</summary>
-public sealed record BeforeBattery(int? Hertz, Guid? Overlay, uint? Boost, uint? SaverFrom);
+public sealed record BeforeBattery(int? Hertz, Guid? Overlay, uint? Boost, uint? SaverFrom, Guid? Scheme = null);
 
 public sealed record LightState(string Hex, int Brightness, RgbEffectMode Effect)
 {

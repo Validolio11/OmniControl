@@ -34,11 +34,7 @@ public sealed class BiosGuard(string file, Func<DateTime>? bootTime = null)
     /// <summary>The user wants to try them once more.</summary>
     public void Forgive()
     {
-        lock (_sync)
-        {
-            _note = _note with { Blocked = new(), Suspected = new() };
-            Write(_note);
-        }
+        lock (_sync) Write(_note with { Blocked = new(), Suspected = new() });
     }
 
     /// <summary>The command that was running when the computer went off, found at this start.</summary>
@@ -49,8 +45,13 @@ public sealed class BiosGuard(string file, Func<DateTime>? bootTime = null)
         lock (_sync)
         {
             // A whole draft is the newer note: the power went before it took the place of the old one.
-            _note = Read(Draft) ?? Read(file) ?? _note;
-            if (_note.Pending is not { } last) return;
+            var draft = Read(Draft);
+            _note = draft ?? Read(file) ?? _note;
+            if (_note.Pending is not { } last)
+            {
+                if (draft != null) Write(_note);
+                return;
+            }
             // Without a restart the program was only closed by force, and the command is innocent.
             if (_bootTime() > _note.SentAt)
             {

@@ -72,8 +72,7 @@ public static class AsusMouse
                 {
                     if (ReadState(link) == null) return null;
                     byte level = (byte)Math.Clamp(brightness, 0, 100);
-                    link.Ask(0x51, 0x28, 0, 0, mode, level, r, g, b);
-                    link.Ask(0x50, 0x03);
+                    if (link.Ask(0x51, 0x28, 0, 0, mode, level, r, g, b) == null || link.Ask(0x50, 0x03) == null) return false;
                     return link.Ask(0x12, 0x03, 0) is { } kept && IsLight(kept, mode, level, r, g, b);
                 });
                 if (done.HasValue) return done.Value;
@@ -167,8 +166,11 @@ public static class AsusReceiver
                 using (stream)
                 {
                     stream.ReadTimeout = 300;
+                    stream.WriteTimeout = 500;
+                    var output = device.GetReportDescriptor().OutputReports.FirstOrDefault();
+                    if (output == null) continue;
                     var packet = new byte[device.GetMaxOutputReportLength()];
-                    (packet[0], packet[1], packet[5]) = (device.GetReportDescriptor().OutputReports.First().ReportID, 0x73, 1);
+                    (packet[0], packet[1], packet[5]) = (output.ReportID, 0x73, 1);
                     stream.Write(packet);
                     for (int i = 0; i < 6; i++)
                         if (stream.Read() is { Length: > 5 } reply && reply[1] == 0x73) return reply[5] == 1;

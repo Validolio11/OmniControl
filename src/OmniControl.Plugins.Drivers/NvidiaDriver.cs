@@ -60,7 +60,7 @@ public static class NvidiaDriver
 
     public static (string Series, string Product)? FindProduct(string xml, string cardName)
     {
-        string wanted = cardName.Replace("NVIDIA", "").Trim();
+        string wanted = cardName.Replace("NVIDIA", "", StringComparison.OrdinalIgnoreCase).Trim();
         var found = XDocument.Parse(xml).Descendants("LookupValue").FirstOrDefault(v => string.Equals(v.Element("Name")?.Value.Trim(), wanted, StringComparison.OrdinalIgnoreCase));
         return found?.Attribute("ParentID")?.Value is { } series && found.Element("Value")?.Value is { } product
             && int.TryParse(series, out _) && int.TryParse(product, out _) ? (series, product) : null;
@@ -117,9 +117,10 @@ public static class NvidiaDriver
             if (setup == null) return (false, "Інсталятор не відкрився");
             await setup.WaitForExitAsync(stop);
             // Ask Windows, not the installer: it may still be working in another process.
-            if (await Task.Run(() => Installed(out _), stop) is not { } now || now < Version.Parse(update.Version))
+            if (await Task.Run(() => Installed(out _), stop) is not { } now || !Version.TryParse(update.Version, out var targetVersion) || now < targetVersion)
                 return (false, "Драйвер ще не оновлено. Завершіть встановлення у вікні NVIDIA.");
-            File.Delete(file);
+            // Best-effort cleanup: a locked file must not report a finished install as failed.
+            try { File.Delete(file); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             return (true, "Встановлено");
         }
         catch (OperationCanceledException) { return (false, "Скасовано"); }
@@ -130,37 +131,53 @@ public static class NvidiaDriver
     public static async Task DownloadAsync(string url, string part, IProgress<DriverProgress>? progress, CancellationToken stop)
     {
         long have = File.Exists(part) ? new FileInfo(part).Length : 0;
-        using var request = new HttpRequestMessage(HttpMethod.Get, url);
-        if (have > 0) request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(have, null);
-        using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, stop);
-        // The whole file is already here.
-        if (have > 0 && response.StatusCode == System.Net.HttpStatusCode.RequestedRangeNotSatisfiable) return;
-        response.EnsureSuccessStatusCode();
-        bool resumed = response.StatusCode == System.Net.HttpStatusCode.PartialContent;
-        if (!resumed) have = 0;
-        long? total = response.Content.Headers.ContentLength + have;
-
-        await using var source = await response.Content.ReadAsStreamAsync(stop);
-        await using var target = new FileStream(part, resumed ? FileMode.Append : FileMode.Create, FileAccess.Write);
-        var buffer = new byte[1 << 17];
-        int shown = -1;
+        HttpResponseMessage response;
         while (true)
         {
-            // A silent connection must not hang for ever.
-            using var quiet = CancellationTokenSource.CreateLinkedTokenSource(stop);
-            quiet.CancelAfter(TimeSpan.FromSeconds(60));
-            int read;
-            try { read = await source.ReadAsync(buffer, quiet.Token); }
-            catch (OperationCanceledException) when (!stop.IsCancellationRequested) { throw new IOException("З’єднання перервалося. Натисніть ще раз, щоб продовжити."); }
-            if (read == 0) break;
-            await target.WriteAsync(buffer.AsMemory(0, read), stop);
-            have += read;
-            int percent = total > 0 ? (int)(have * 100 / total.Value) : 0;
-            if (percent == shown) continue;
-            shown = percent;
-            progress?.Report(new DriverProgress("Завантаження", percent));
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            if (have > 0) request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(have, null);
+            using var connect = CancellationTokenSource.CreateLinkedTokenSource(stop);
+            connect.CancelAfter(TimeSpan.FromSeconds(30));
+            response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, connect.Token);
+            if (have > 0 && response.StatusCode == System.Net.HttpStatusCode.RequestedRangeNotSatisfiable)
+            {
+                bool isWhole = response.Content.Headers.ContentRange?.Length == have;
+                response.Dispose();
+                if (isWhole) return;
+                have = 0;
+                continue;
+            }
+            break;
         }
-        if (total > 0 && have != total) throw new IOException("Файл завантажено не повністю");
+        using (response)
+        {
+            response.EnsureSuccessStatusCode();
+            bool resumed = response.StatusCode == System.Net.HttpStatusCode.PartialContent;
+            if (!resumed) have = 0;
+            long? total = response.Content.Headers.ContentLength + have;
+
+            await using var source = await response.Content.ReadAsStreamAsync(stop);
+            await using var target = new FileStream(part, resumed ? FileMode.Append : FileMode.Create, FileAccess.Write);
+            var buffer = new byte[1 << 17];
+            int shown = -1;
+            while (true)
+            {
+                // A silent connection must not hang for ever.
+                using var quiet = CancellationTokenSource.CreateLinkedTokenSource(stop);
+                quiet.CancelAfter(TimeSpan.FromSeconds(60));
+                int read;
+                try { read = await source.ReadAsync(buffer, quiet.Token); }
+                catch (OperationCanceledException) when (!stop.IsCancellationRequested) { throw new IOException("З’єднання перервалося. Натисніть ще раз, щоб продовжити."); }
+                if (read == 0) break;
+                await target.WriteAsync(buffer.AsMemory(0, read), stop);
+                have += read;
+                int percent = total > 0 ? (int)(have * 100 / total.Value) : 0;
+                if (percent == shown) continue;
+                shown = percent;
+                progress?.Report(new DriverProgress("Завантаження", percent));
+            }
+            if (total > 0 && have != total) throw new IOException("Файл завантажено не повністю");
+        }
     }
 
     // ===== Signature =====
@@ -171,7 +188,8 @@ public static class NvidiaDriver
         try
         {
 #pragma warning disable SYSLIB0057 // the replacement cannot read the signer of a program
-            using var signer = new X509Certificate2(X509Certificate.CreateFromSignedFile(file));
+            using var raw = X509Certificate.CreateFromSignedFile(file);
+            using var signer = new X509Certificate2(raw);
 #pragma warning restore SYSLIB0057
             return signer.GetNameInfo(X509NameType.SimpleName, false).StartsWith("NVIDIA Corporation", StringComparison.OrdinalIgnoreCase);
         }

@@ -130,7 +130,7 @@ public sealed class KeyMap : Observable
         {
             // The profile may have been changed on the keyboard since the page was opened.
             int? profile = await Task.Run(AsusKeyboard.ActiveProfile);
-            if (profile != _profile) await RefreshAsync();
+            if (profile != _profile) { await RefreshAsync(); return false; }
             if (_profile == null || !await Task.Run(() => AsusKeyboard.SetKey(key.Key.Code, action?.Code ?? key.Key.Code))) return false;
             key.Action = action;
             if (action == null) Remembered.Remove(key.Key.Code);

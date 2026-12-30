@@ -14,6 +14,7 @@ public sealed class DeviceProfiles : Observable
     private readonly string _silent;
     private int? _active;
     private bool _isSure, _hasBefore;
+    private int _sureTurn;
 
     /// <param name="copy">Writes the active profile into the others and remembers what was there.</param>
     public DeviceProfiles(IReadOnlyList<ProfileChoice> items, string silent, string copyHint, Func<int, bool> pick, Func<bool> copy, Func<bool> restore, Action<string> tell, Func<Task> changed)
@@ -50,13 +51,15 @@ public sealed class DeviceProfiles : Observable
         if (IsBusy) return;
         if (!_hasBefore && !_isSure)
         {
+            int turn = ++_sureTurn;
             _isSure = true;
             Changed(nameof(CopyText));
             await Task.Delay(5000);
-            if (_isSure && !IsBusy) { _isSure = false; Changed(nameof(CopyText)); }
+            if (_isSure && !IsBusy && _sureTurn == turn) { _isSure = false; Changed(nameof(CopyText)); }
             return;
         }
         bool isBack = _hasBefore;
+        _sureTurn++;
         _isSure = false;
         bool ok = await WorkAsync(isBack ? _restore : _copy);
         _hasBefore = isBack ? !ok : ok;

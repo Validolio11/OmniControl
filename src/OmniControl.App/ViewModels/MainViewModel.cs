@@ -47,7 +47,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             if (value) _ = PollHardwareAsync(full: true);
             else
             {
-                _ = Task.Run(() => { _genericPlugin.Rest(); GiveMemoryBack(); });
+                _ = Task.Run(() => { _genericPlugin.Rest(); GC.Collect(2, GCCollectionMode.Aggressive, true, true); });
                 OnNobodyLooks();
             }
         }
@@ -306,12 +306,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         if (_gigabytePlugin.BlamedCommand is { } command)
             Notice?.Invoke("Команду вимкнено", $"Під час «{command}» комп’ютер раптово вимкнувся. Якщо це повториться або команда вже вимкнена, дозволити її знову можна в налаштуваннях.", "settings");
         await RestoreCardAsync();
+        if (_isDisposed) return;
         await WatchPowerAsync();
+        if (_isDisposed) return;
         await FinishBatteryModeAsync();
         await FollowHertzAsync(IsOnBattery);
         await _powerGate.WaitAsync();
-        try { await RestoreFansAsync(); }
+        try { if (!_isDisposed) await RestoreFansAsync(); }
         finally { _powerGate.Release(); }
+        if (_isDisposed) return;
         StartPollingTimer();
         WatchSituation();
         StatusToast = IsAdministrator ? "Готово" : "Для повного керування потрібні права адміністратора";
@@ -728,6 +731,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public async Task RefreshAudioAsync()
     {
+        if (!_audioPlugin.IsEnabled)
+        {
+            AudioItems.Clear();
+            OnPropertyChanged(nameof(MainOutput));
+            OnPropertyChanged(nameof(Headphones));
+            OnPropertyChanged(nameof(HeadphonesName));
+            OnPropertyChanged(nameof(Microphone));
+            NameDevices();
+            return;
+        }
         var endpoints = await _audioPlugin.GetAudioEndpointsAsync();
         AudioItems.Clear();
         foreach (var ep in endpoints.OrderBy(e => e.IsCapture).ThenByDescending(e => e.IsDefault))
@@ -741,7 +754,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public async Task RunPeripheralDiagnosticsAsync(string deviceId)
     {
-        DiagnosticsOutput = await _peripheralPlugin.RunDiagnosticsAsync(deviceId);
+        DiagnosticsOutput = _peripheralPlugin.IsEnabled ? await _peripheralPlugin.RunDiagnosticsAsync(deviceId) : "Модуль периферії вимкнено.";
     }
 
     public async Task SetDefaultAudioAsync(string endpointId)
@@ -750,9 +763,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         await RefreshAudioAsync();
         StatusToast = ok ? "Основний аудіопристрій змінено" : "Не вдалося перемкнути аудіо";
     }
-
-    public async Task SetAudioVolumeAsync(string endpointId, int volume)
-        => await _audioPlugin.SetVolumeAsync(endpointId, volume);
 
     public async Task ToggleAudioMuteAsync(string endpointId, bool muted)
     {
@@ -767,15 +777,24 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>The first visit also looks for new versions, which takes up to a minute.</summary>
     private async Task OpenDriversAsync()
     {
-        if (_driversOpened) return;
+        if (_driversOpened || !_driverPlugin.IsEnabled) return;
         _driversOpened = true;
-        await Task.WhenAll(LoadDriversAsync(), LoadVendorsAsync(), CheckWindowsDriverUpdatesAsync());
+        try
+        {
+            await Task.WhenAll(LoadDriversAsync(), LoadVendorsAsync(), CheckWindowsDriverUpdatesAsync());
+        }
+        catch
+        {
+            _driversOpened = false;
+            throw;
+        }
     }
 
     private Task? _loadingDrivers;
     private Task LoadDriversAsync(bool again = false)
     {
-        if (again || _loadingDrivers == null) _loadingDrivers = Load();
+        if (!_driverPlugin.IsEnabled) return Task.CompletedTask;
+        if (again || _loadingDrivers == null || _loadingDrivers.IsFaulted || _loadingDrivers.IsCanceled) _loadingDrivers = Load();
         return _loadingDrivers;
 
         async Task Load()
@@ -835,6 +854,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public async Task CheckWindowsDriverUpdatesAsync()
     {
         if (IsDriverBusy) return;
+        if (!_driverPlugin.IsEnabled) { DriverScanStatus = "Модуль драйверів вимкнено"; return; }
         IsDriverBusy = true;
         DriverScanStatus = "Пошук нових драйверів…";
         ShowUpdates(Array.Empty<AvailableUpdateInfo>(), fromStart: true);
@@ -919,6 +939,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public async Task CheckWingetUpdatesAsync()
     {
         if (IsDriverBusy) return;
+        if (!_driverPlugin.IsEnabled) { DriverScanStatus = "Модуль драйверів вимкнено"; return; }
         IsDriverBusy = true;
         DriverScanStatus = "Пошук оновлень програм…";
         try
@@ -975,6 +996,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         _isDisposed = true;
         StopAccessories();
         _updateTimer?.Stop();
+        _lightDelay?.Stop();
+        if (_gainsSaver?.IsEnabled == true) { _gainsSaver.Stop(); _settingsService.Save(); }
+        if (_hearsEqualizer) { _audioPlugin.Equalizer.Changed -= OnEqualizerChanged; _hearsEqualizer = false; }
         _installing?.Cancel();
         try { _search?.Cancel(); } catch (ObjectDisposedException) { }
         StopWatchingPower();
@@ -982,6 +1006,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         _hidRgbPlugin.ZonesChanged -= OnLightsChanged;
         _pollTimer?.Stop();
         _pollTimer?.Dispose();
+        _updater.Dispose();
         _pluginManager.Dispose();
     }
 

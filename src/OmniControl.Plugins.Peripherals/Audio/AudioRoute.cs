@@ -24,16 +24,18 @@ public sealed record AudioRoute(string TargetId, string CarrierId, float Carrier
     public void Save()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-        File.WriteAllText(FilePath, JsonSerializer.Serialize(this));
+        string draft = FilePath + ".new";
+        File.WriteAllText(draft, JsonSerializer.Serialize(this));
+        File.Move(draft, FilePath, overwrite: true);
     }
 
     public static void Forget()
     {
-        try { File.Delete(FilePath); } catch (IOException) { }
+        try { File.Delete(FilePath); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    /// <summary>Gives the sound back to the real output and the silent one its own volume.</summary>
-    public void Restore()
+    /// <summary>Gives the sound back to the real output and the silent one its own volume. False when monitor speakers could not yet be restored.</summary>
+    public bool Restore()
     {
         using var devices = new MMDeviceEnumerator();
         bool targetIsHere = IsActive(devices, TargetId);
@@ -43,10 +45,10 @@ public sealed record AudioRoute(string TargetId, string CarrierId, float Carrier
             DefaultOutput.Set(TargetId);
             Thread.Sleep(300); // programs need a moment to move, or they would be heard from the wrong output
         }
-        RestoreCarrier(devices);
+        return RestoreCarrier(devices);
     }
 
-    public void RestoreCarrier(MMDeviceEnumerator devices)
+    public bool RestoreCarrier(MMDeviceEnumerator devices)
     {
         try
         {
@@ -59,7 +61,7 @@ public sealed record AudioRoute(string TargetId, string CarrierId, float Carrier
             // The device is unplugged. Windows keeps its volume, and it is not in use.
         }
         // Last, when nothing plays there any more.
-        if (Monitor != null && MonitorVolume is int volume) MonitorSpeakers.Set(Monitor, volume);
+        return Monitor == null || MonitorVolume is not int volume || MonitorSpeakers.Set(Monitor, volume);
     }
 
     public static bool IsActive(MMDeviceEnumerator devices, string id)
@@ -71,8 +73,7 @@ public sealed record AudioRoute(string TargetId, string CarrierId, float Carrier
     public static void RestoreIfLeft()
     {
         if (Load() is not { } route) return;
-        route.Restore();
-        Forget();
+        if (route.Restore()) Forget();
     }
 
     /// <summary>A small second process that waits for this one to end and then checks the sound.</summary>

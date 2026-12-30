@@ -54,7 +54,11 @@ internal static class Handover
         if (Environment.ProcessPath is not { } exe || !AutoStart.IsProtected(exe) || !AutoStart.StartNow(exe)) return false;
         for (int i = 0; i < 100; i++)
         {
-            if (EventWaitHandle.TryOpenExisting(Show, out var show)) { show.Dispose(); return true; }
+            try
+            {
+                if (EventWaitHandle.TryOpenExisting(Show, out var show)) { show.Dispose(); return true; }
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException) { }
             Thread.Sleep(150);
         }
         return false;

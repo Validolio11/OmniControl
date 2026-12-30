@@ -28,7 +28,9 @@ public abstract class Observable : INotifyPropertyChanged
     {
         await Task.Delay(200);
         if (_turns[slot] != turn) return;
-        bool ok = await Task.Run(write);
+        bool ok;
+        try { ok = await Task.Run(write); }
+        catch { ok = false; }
         if (_turns[slot] == turn) done?.Invoke(ok);
     }
 }

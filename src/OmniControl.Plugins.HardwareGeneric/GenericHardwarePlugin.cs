@@ -53,7 +53,11 @@ public sealed class GenericHardwarePlugin : ISensorProviderPlugin, IFanAndPowerP
         {
             bool isClean = !ElevationHelper.IsAdministrator() || OldSensorDriver.Remove();
             ReadStaticSystemInfo();
-            _processorPower = new ProcessorPower();
+            lock (_open)
+            {
+                _processorPower?.Dispose();
+                _processorPower = new ProcessorPower();
+            }
 
             StatusMessage = isClean ? "Працює без власного драйвера" : "Старий драйвер WinRing0 зникне після перезавантаження";
         }, cancellationToken);
@@ -191,13 +195,17 @@ public sealed class GenericHardwarePlugin : ISensorProviderPlugin, IFanAndPowerP
                 try
                 {
                     using var osSearcher = new ManagementObjectSearcher("SELECT FreePhysicalMemory, TotalVisibleMemorySize FROM Win32_OperatingSystem");
-                    foreach (ManagementObject obj in osSearcher.Get())
+                    using var osResults = osSearcher.Get();
+                    foreach (ManagementObject obj in osResults)
                     {
-                        var freeKb = Convert.ToDouble(obj["FreePhysicalMemory"] ?? 0);
-                        var totalKb = Convert.ToDouble(obj["TotalVisibleMemorySize"] ?? 0);
-                        snapshot.MemoryTotalGb = Math.Round(totalKb / (1024.0 * 1024.0), 1);
-                        snapshot.MemoryUsedGb = Math.Round((totalKb - freeKb) / (1024.0 * 1024.0), 1);
-                        break;
+                        using (obj)
+                        {
+                            var freeKb = Convert.ToDouble(obj["FreePhysicalMemory"] ?? 0);
+                            var totalKb = Convert.ToDouble(obj["TotalVisibleMemorySize"] ?? 0);
+                            snapshot.MemoryTotalGb = Math.Round(totalKb / (1024.0 * 1024.0), 1);
+                            snapshot.MemoryUsedGb = Math.Round((totalKb - freeKb) / (1024.0 * 1024.0), 1);
+                            break;
+                        }
                     }
                 }
                 catch { }
@@ -208,11 +216,15 @@ public sealed class GenericHardwarePlugin : ISensorProviderPlugin, IFanAndPowerP
                 try
                 {
                     using var battSearcher = new ManagementObjectSearcher("SELECT EstimatedChargeRemaining FROM Win32_Battery");
-                    foreach (ManagementObject obj in battSearcher.Get())
+                    using var battResults = battSearcher.Get();
+                    foreach (ManagementObject obj in battResults)
                     {
-                        if (obj["EstimatedChargeRemaining"] != null)
-                            snapshot.BatteryPercent = Convert.ToInt32(obj["EstimatedChargeRemaining"]);
-                        break;
+                        using (obj)
+                        {
+                            if (obj["EstimatedChargeRemaining"] != null)
+                                snapshot.BatteryPercent = Convert.ToInt32(obj["EstimatedChargeRemaining"]);
+                            break;
+                        }
                     }
                 }
                 catch { }
@@ -221,18 +233,25 @@ public sealed class GenericHardwarePlugin : ISensorProviderPlugin, IFanAndPowerP
             // The charger may be in while the battery rests at its limit; that is still power from the mains.
             if (GetSystemPowerStatus(out var power) && power.Mains <= 1) snapshot.IsCharging = power.Mains == 1;
 
-            snapshot.CpuPowerWatts ??= _processorPower?.Read();
+            if (!snapshot.CpuPowerWatts.HasValue)
+            {
+                lock (_open) snapshot.CpuPowerWatts ??= _processorPower?.Read();
+            }
 
             if (!snapshot.CpuLoadPercent.HasValue)
             {
                 try
                 {
                     using var cpuSearcher = new ManagementObjectSearcher("SELECT LoadPercentage FROM Win32_Processor");
-                    foreach (ManagementObject obj in cpuSearcher.Get())
+                    using var cpuResults = cpuSearcher.Get();
+                    foreach (ManagementObject obj in cpuResults)
                     {
-                        if (obj["LoadPercentage"] != null)
-                            snapshot.CpuLoadPercent = Convert.ToDouble(obj["LoadPercentage"]);
-                        break;
+                        using (obj)
+                        {
+                            if (obj["LoadPercentage"] != null)
+                                snapshot.CpuLoadPercent = Convert.ToDouble(obj["LoadPercentage"]);
+                            break;
+                        }
                     }
                 }
                 catch { }
@@ -279,7 +298,8 @@ public sealed class GenericHardwarePlugin : ISensorProviderPlugin, IFanAndPowerP
             case HardwareType.GpuNvidia:
             case HardwareType.GpuAmd:
             case HardwareType.GpuIntel:
-                bool isDiscrete = hardware.HardwareType is HardwareType.GpuNvidia or HardwareType.GpuAmd;
+                bool isDiscrete = hardware.HardwareType == HardwareType.GpuNvidia
+                    || (hardware.HardwareType == HardwareType.GpuAmd && hardware.Name.Contains("Radeon RX", StringComparison.OrdinalIgnoreCase));
                 foreach (var s in hardware.Sensors)
                 {
                     if (!IsReal(s)) continue;
@@ -300,7 +320,8 @@ public sealed class GenericHardwarePlugin : ISensorProviderPlugin, IFanAndPowerP
                     }
                     else if (s.SensorType == SensorType.Fan && s.Value!.Value > 0)
                     {
-                        AddOrUpdateFan(snapshot, $"lhm_{hardware.Identifier}_{s.Name}", $"{hardware.Name} {s.Name}", (int)s.Value!.Value, 0);
+                        int duty = FanDutyFor(hardware.Sensors, s.Name);
+                        AddOrUpdateFan(snapshot, $"lhm_{hardware.Identifier}_{s.Name}", $"{hardware.Name} {s.Name}", (int)s.Value!.Value, duty);
                     }
                 }
                 break;
@@ -328,7 +349,8 @@ public sealed class GenericHardwarePlugin : ISensorProviderPlugin, IFanAndPowerP
                     if (!IsReal(s)) continue;
                     if (s.SensorType == SensorType.Fan && s.Value!.Value > 0)
                     {
-                        AddOrUpdateFan(snapshot, $"lhm_{s.Identifier}", s.Name, (int)s.Value!.Value, 0);
+                        int duty = FanDutyFor(hardware.Sensors, s.Name);
+                        AddOrUpdateFan(snapshot, $"lhm_{s.Identifier}", s.Name, (int)s.Value!.Value, duty);
                     }
                 }
                 break;
@@ -344,6 +366,13 @@ public sealed class GenericHardwarePlugin : ISensorProviderPlugin, IFanAndPowerP
                 }
                 break;
         }
+    }
+
+    private static int FanDutyFor(ISensor[] sensors, string fanName)
+    {
+        var control = sensors.FirstOrDefault(c => c.SensorType == SensorType.Control && IsReal(c) && c.Name.Equals(fanName, StringComparison.OrdinalIgnoreCase))
+            ?? sensors.FirstOrDefault(c => c.SensorType == SensorType.Control && IsReal(c));
+        return control?.Value is float v ? Math.Clamp((int)Math.Round(v), 0, 100) : 0;
     }
 
     private void AddOrUpdateFan(HardwareSnapshot snapshot, string id, string name, int rpm, int duty)
@@ -378,9 +407,9 @@ public sealed class GenericHardwarePlugin : ISensorProviderPlugin, IFanAndPowerP
         };
 
         var result = ChoosePlan(target);
-        if (result != 0 && target == HighPerformanceScheme)
+        if (result != 0 && target != BalancedScheme)
         {
-            // Modern Standby laptops sometimes don't have High Performance GUID; fall back to Balanced
+            // Modern Standby laptops often lack both High Performance and Power Saver GUIDs; fall back to Balanced
             result = ChoosePlan(BalancedScheme);
         }
 
@@ -401,7 +430,11 @@ public sealed class GenericHardwarePlugin : ISensorProviderPlugin, IFanAndPowerP
 
     public void Dispose()
     {
-        Rest();
-        _processorPower?.Dispose();
+        lock (_open)
+        {
+            Rest();
+            _processorPower?.Dispose();
+            _processorPower = null;
+        }
     }
 }

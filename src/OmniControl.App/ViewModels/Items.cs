@@ -135,10 +135,12 @@ public sealed class ModuleItem(IHardwarePlugin plugin, MainViewModel owner) : IN
     public bool IsEnabled
     {
         get => plugin.IsEnabled;
-        set
-        {
-            _ = owner.TogglePluginAsync(plugin.Id, value);
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsEnabled)));
-        }
+        set => _ = ToggleAsync(value);
+    }
+
+    private async Task ToggleAsync(bool value)
+    {
+        await owner.TogglePluginAsync(plugin.Id, value);
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsEnabled)));
     }
 }

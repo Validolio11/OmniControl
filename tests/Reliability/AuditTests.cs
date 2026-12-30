@@ -6,6 +6,7 @@ using OmniControl.Core.Models;
 using OmniControl.Core.Services;
 using OmniControl.Plugins.Gigabyte;
 using OmniControl.Plugins.HardwareGeneric;
+using OmniControl.Plugins.Peripherals;
 using OmniControl.Plugins.Peripherals.Audio;
 using Xunit;
 
@@ -165,4 +166,75 @@ public class AuditTests : IDisposable
     [InlineData(5, ExternalMonitor.Outcome.Denied)] // the lock screen: wait for the user
     [InlineData(87, ExternalMonitor.Outcome.Failed)]
     public void Monitor_ALockedWindowsIsWaitedFor(int error, ExternalMonitor.Outcome outcome) => Assert.Equal(outcome, ExternalMonitor.Told(error));
+
+    [Fact]
+    public void Guard_ACleanDraftIsPromotedAndNeverRevertsToOldPending()
+    {
+        var guard = new BiosGuard(Guard);
+        Assert.True(guard.Before("SetChargeStop"));
+        // Simulate power loss after writing Survived() draft but before File.Move.
+        File.WriteAllText(Guard + ".new", JsonSerializer.Serialize(new { Pending = (string?)null, SentAt = DateTime.UtcNow, Blocked = Array.Empty<string>() }));
+        var loaded = new BiosGuard(Guard, () => Later);
+        loaded.Load();
+        Assert.Null(loaded.Blamed);
+        Assert.False(File.Exists(Guard + ".new"));
+        // Next reboot must still see Pending == null even if a later write fails.
+        var after = new BiosGuard(Guard, () => Later);
+        after.Load();
+        Assert.Null(after.Blamed);
+    }
+
+    [Fact]
+    public void StereoRing_ClearNeverLeaksPreviousAudioIntoCatmullRom()
+    {
+        var ring = new StereoRing(64);
+        var loud = Enumerable.Repeat(1.0f, 32).ToArray();
+        ring.Write(loud);
+        ring.Clear();
+        var silence = new float[20];
+        ring.Write(silence);
+        var output = new float[8];
+        int read = ring.Read(output, 1.004);
+        Assert.True(read > 0);
+        Assert.All(output, sample => Assert.Equal(0f, sample));
+    }
+
+    [Fact]
+    public void LightController_DoesNotReopenPipeAfterDispose()
+    {
+        int opens = 0;
+        var controller = new LightController(() => { opens++; return null; });
+        controller.Dispose();
+        Assert.False(controller.Send(new byte[9]));
+        Assert.Equal(0, opens);
+    }
+
+    [Fact]
+    public async Task GenericHardware_SilentFallsBackToBalancedOnModernStandby()
+    {
+        var balanced = new Guid("381b4222-f694-41f0-9685-ff5bb260df2e");
+        var chosen = new List<Guid>();
+        using var plugin = new GenericHardwarePlugin
+        {
+            ChoosePlan = plan => { chosen.Add(plan); return plan == balanced ? 0u : 1u; }
+        };
+        Assert.True(await plugin.SetPerformanceProfileAsync(PerformanceProfile.Silent));
+        Assert.Equal(balanced, chosen.Last());
+    }
+
+    [Fact]
+    public void ProcessorPower_DoubleDisposeIsSafe()
+    {
+        var power = new ProcessorPower();
+        power.Dispose();
+        power.Dispose();
+        Assert.Null(power.Read());
+    }
+
+    [Fact]
+    public async Task UniversalPeripherals_DisabledPluginSkipsScan()
+    {
+        using var plugin = new UniversalPeripheralsPlugin { IsEnabled = false };
+        Assert.Empty(await plugin.ScanPeripheralsAsync());
+    }
 }

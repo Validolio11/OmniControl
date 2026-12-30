@@ -21,6 +21,7 @@ public sealed class OpenRgbSdkPlugin : ILightingPlugin
     private const uint PacketUpdateLeds = 1050;
     private const uint PacketSetCustomMode = 1100;
 
+    private readonly SemaphoreSlim _refreshLock = new(1, 1);
     private OpenRgbDeviceRecord[] _devices = [];
     private volatile bool _serverAvailable;
 
@@ -60,58 +61,67 @@ public sealed class OpenRgbSdkPlugin : ILightingPlugin
 
     public async Task RefreshControllersAsync(CancellationToken cancellationToken = default)
     {
-        _serverAvailable = false;
-        ReplaceDevices([]);
-
-        // A refused connection takes seconds in Windows, so look for the server first.
-        if (!System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(e => e.Port == Port))
-        {
-            StatusMessage = "OpenRGB не запущено";
-            return;
-        }
-
+        await _refreshLock.WaitAsync(cancellationToken);
         try
         {
-            using var client = new TcpClient();
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            cts.CancelAfter(TimeSpan.FromSeconds(3));
+            _serverAvailable = false;
+            ReplaceDevices([]);
 
-            await client.ConnectAsync(Host, Port, cts.Token);
-            using var stream = client.GetStream();
-
-            // Register client name
-            var nameBytes = Encoding.ASCII.GetBytes("OmniControl\0");
-            await SendPacketAsync(stream, 0, PacketSetClientName, nameBytes, cts.Token);
-
-            // Request controller count
-            await SendPacketAsync(stream, 0, PacketRequestControllerCount, Array.Empty<byte>(), cts.Token);
-            var countPayload = await ReadPacketPayloadAsync(stream, cts.Token);
-            if (countPayload.Length < 4)
+            // A refused connection takes seconds in Windows, so look for the server first.
+            if (!System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(e => e.Port == Port))
             {
-                StatusMessage = "OpenRGB SDK відповів некоректно.";
+                StatusMessage = "OpenRGB не запущено";
                 return;
             }
 
-            uint count = BinaryPrimitives.ReadUInt32LittleEndian(countPayload);
-            var devices = new List<OpenRgbDeviceRecord>();
-
-            for (int i = 0; i < count; i++)
+            try
             {
-                await SendPacketAsync(stream, (uint)i, PacketRequestControllerData, Array.Empty<byte>(), cts.Token);
-                var devPayload = await ReadPacketPayloadAsync(stream, cts.Token);
-                if (ParseController(devPayload) is { LedCount: > 0 } found)
-                    devices.Add(new OpenRgbDeviceRecord(i, found.Name, found.LedCount));
-            }
+                using var client = new TcpClient();
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                cts.CancelAfter(TimeSpan.FromSeconds(3));
 
-            ReplaceDevices(devices.ToArray());
-            _serverAvailable = true;
-            StatusMessage = $"Підключено до OpenRGB SDK (контролерів: {devices.Count})";
+                await client.ConnectAsync(Host, Port, cts.Token);
+                using var stream = client.GetStream();
+
+                // Register client name
+                var nameBytes = Encoding.ASCII.GetBytes("OmniControl\0");
+                await SendPacketAsync(stream, 0, PacketSetClientName, nameBytes, cts.Token);
+
+                // Request controller count
+                await SendPacketAsync(stream, 0, PacketRequestControllerCount, Array.Empty<byte>(), cts.Token);
+                var countPayload = await ReadPacketPayloadAsync(stream, cts.Token);
+                if (countPayload.Length < 4)
+                {
+                    StatusMessage = "OpenRGB SDK відповів некоректно.";
+                    return;
+                }
+
+                uint count = Math.Min(BinaryPrimitives.ReadUInt32LittleEndian(countPayload), 64u);
+                var devices = new List<OpenRgbDeviceRecord>();
+
+                for (int i = 0; i < count; i++)
+                {
+                    await SendPacketAsync(stream, (uint)i, PacketRequestControllerData, Array.Empty<byte>(), cts.Token);
+                    var devPayload = await ReadPacketPayloadAsync(stream, cts.Token);
+                    if (ParseController(devPayload) is { LedCount: > 0 } found)
+                        devices.Add(new OpenRgbDeviceRecord(i, found.Name, found.LedCount));
+                }
+
+                ReplaceDevices(devices.ToArray());
+                _serverAvailable = true;
+                StatusMessage = $"Підключено до OpenRGB SDK (контролерів: {devices.Count})";
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                _serverAvailable = false;
+                StatusMessage = "OpenRGB SDK не запущено (порт 6742) — працюють нативні RGB-модулі";
+            }
         }
-        catch
-        {
-            _serverAvailable = false;
-            StatusMessage = "OpenRGB SDK не запущено (порт 6742) — працюють нативні RGB-модулі";
-        }
+        finally { _refreshLock.Release(); }
     }
 
     public async Task<IReadOnlyList<RgbZoneInfo>> GetZonesAsync(CancellationToken cancellationToken = default)
@@ -184,29 +194,34 @@ public sealed class OpenRgbSdkPlugin : ILightingPlugin
             if (state.Brightness > 0 && LightingPattern.IsAnimated(state.Effect))
             {
                 keep = true;
-                _ = AnimateAsync(dev, client, PaintAsync, ct);
+                _ = AnimateAsync(dev, client, PaintAsync);
             }
             return true;
         }
         catch
         {
+            _serverAvailable = false;
             return false;
         }
         finally { if (!keep) dev.Release(client); }
     }
 
-    private static async Task AnimateAsync(OpenRgbDeviceRecord dev, TcpClient client, Func<CancellationToken, Task> paint, CancellationToken ct)
+    private async Task AnimateAsync(OpenRgbDeviceRecord dev, TcpClient client, Func<CancellationToken, Task> paint)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(100));
         try
         {
-            while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+            while (IsEnabled && await timer.WaitForNextTickAsync().ConfigureAwait(false))
             {
                 if (!client.Connected) break;
-                await paint(ct).ConfigureAwait(false);
+                using var frame = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                await paint(frame.Token).ConfigureAwait(false);
             }
         }
-        catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException or OperationCanceledException) { }
+        catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException or OperationCanceledException)
+        {
+            if (ex is IOException or SocketException) _serverAvailable = false;
+        }
         finally { dev.Release(client); }
     }
 
@@ -230,8 +245,11 @@ public sealed class OpenRgbSdkPlugin : ILightingPlugin
     {
         var header = new byte[16];
         await ReadExactAsync(stream, header, ct);
+        if (header[0] != (byte)'O' || header[1] != (byte)'R' || header[2] != (byte)'G' || header[3] != (byte)'B')
+            throw new IOException("Invalid OpenRGB packet header.");
         uint size = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(12, 4));
-        if (size == 0 || size > 1024 * 1024) return Array.Empty<byte>();
+        if (size == 0) return Array.Empty<byte>();
+        if (size > 1024 * 1024) throw new IOException($"OpenRGB packet too large ({size} bytes).");
         var data = new byte[size];
         await ReadExactAsync(stream, data, ct);
         return data;

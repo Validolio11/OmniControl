@@ -87,8 +87,8 @@ public sealed class LaptopLights : IDisposable
             TellBack(keyboard.Light is ZonedKeyboard ? RgbEffectMode.Static : mode);
             // The back has copied an effect of the keyboard; give it its own light again.
             bool isMoved = keyboard.Light is not ZonedKeyboard { HasMovedBack: false };
-            if (isMoved && _backWish is var (c, p, m)) ApplyBack(c, p, m);
-            if (keyboard.Light is ZonedKeyboard zoned) zoned.HasMovedBack = false;
+            bool backRestored = !isMoved || _backWish is not var (c, p, m) || ApplyBack(c, p, m);
+            if (keyboard.Light is ZonedKeyboard zoned && backRestored) zoned.HasMovedBack = false;
             return ok;
         }
     }
@@ -114,6 +114,8 @@ public sealed class LaptopLights : IDisposable
             _enabled = false;
             _keyboard?.Light.Dispose();
             _back?.Light.Dispose();
+            _keyboard = null;
+            _back = null;
         }
     }
 

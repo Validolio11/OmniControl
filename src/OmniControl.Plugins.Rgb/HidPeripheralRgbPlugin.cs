@@ -65,7 +65,7 @@ public sealed class HidPeripheralRgbPlugin : ILightingPlugin
     }
     private readonly System.Threading.Timer _changed;
     private HashSet<string> _paths;
-    private bool _stale = true;
+    private bool _stale = true, _disposed;
 
     public HidPeripheralRgbPlugin()
     {
@@ -120,8 +120,10 @@ public sealed class HidPeripheralRgbPlugin : ILightingPlugin
 
         public LightState State { get; set; } = new("#00D4FF", 80, RgbEffectMode.Static);
         private readonly object _write = new();
+        private readonly object _send = new();
         private LampFrameClock.Playback? _animation;
         private long? _lastFrame;
+        private int _generation;
 
         private bool _disposed;
         public Task<bool> Apply(LightState state, HidPeripheralRgbPlugin plugin, LampFrameClock clock, KeyPlace center, bool refresh = false)
@@ -129,6 +131,7 @@ public sealed class HidPeripheralRgbPlugin : ILightingPlugin
             lock (_write)
             {
                 if (_disposed || !plugin.IsEnabled || refresh && !ReferenceEquals(State, state)) return Task.FromResult(false);
+                int generation = Interlocked.Increment(ref _generation);
                 Stop();
                 State = state;
                 HasLight = state is { Brightness: > 0, Effect: not RgbEffectMode.Off };
@@ -138,6 +141,8 @@ public sealed class HidPeripheralRgbPlugin : ILightingPlugin
                 bool ownLight = !refresh && !feedback && IsAsusMouse && !LightingPattern.IsAnimated(state.Effect) && SetOwnLight(state, LightingPattern.At(state with { Brightness = 100 }, 0, center.X, center.Y).ForLamps());
                 if (!ownLight && Device.ProductID == AsusReceiver.ProductId) AsusReceiver.AllowColours();
                 if (!Device.TryOpen(out var stream)) return Task.FromResult(ownLight);
+                stream.ReadTimeout = 500;
+                stream.WriteTimeout = 500;
                 bool keep = false;
                 try
                 {
@@ -156,13 +161,14 @@ public sealed class HidPeripheralRgbPlugin : ILightingPlugin
                         {
                             try
                             {
-                                if (frames.NeedsRestore)
+                                // Only restore if nothing newer took over the zone in the meantime.
+                                if (frames.NeedsRestore && Volatile.Read(ref _generation) == generation)
                                     Send(stream, frames, LightingPattern.Now, restore: true);
                             }
                             catch (Exception ex) when (ex is IOException or TimeoutException or InvalidOperationException or UnauthorizedAccessException or NotSupportedException) { }
                             finally
                             {
-                                if (IsFalchion) plugin.Feedback.ClearHit();
+                                if (IsFalchion && Volatile.Read(ref _generation) == generation) plugin.Feedback.ClearHit();
                                 stream.Dispose();
                             }
                         }
@@ -210,17 +216,20 @@ public sealed class HidPeripheralRgbPlugin : ILightingPlugin
 
         private void Send(HidStream stream, LampFrames frames, double timestamp, bool restore = false)
         {
-            var reports = frames.Render(timestamp, restore);
-            if (reports.Length == 0) return;
-            // A new choice may interrupt a running effect between ticks. It shares the same limit.
-            if (_lastFrame is long last)
+            lock (_send)
             {
-                double remaining = FrameMs - Stopwatch.GetElapsedTime(last).TotalMilliseconds;
-                if (remaining > 1000) throw new TimeoutException("LampArray is not ready for another update.");
-                if (remaining > 0) Thread.Sleep((int)Math.Ceiling(remaining));
+                var reports = frames.Render(timestamp, restore);
+                if (reports.Length == 0) return;
+                // A new choice may interrupt a running effect between ticks. It shares the same limit.
+                if (_lastFrame is long last)
+                {
+                    double remaining = FrameMs - Stopwatch.GetElapsedTime(last).TotalMilliseconds;
+                    if (remaining > 1000) throw new TimeoutException("LampArray is not ready for another update.");
+                    if (remaining > 0) Thread.Sleep((int)Math.Ceiling(remaining));
+                }
+                foreach (var report in reports) stream.SetFeature(report);
+                _lastFrame = Stopwatch.GetTimestamp();
             }
-            foreach (var report in reports) stream.SetFeature(report);
-            _lastFrame = Stopwatch.GetTimestamp();
         }
 
         public void Stop()
@@ -243,12 +252,12 @@ public sealed class HidPeripheralRgbPlugin : ILightingPlugin
         var now = DevicePaths();
         lock (_sync)
         {
-            if (now.SetEquals(_paths)) return;
+            if (_disposed || now.SetEquals(_paths)) return;
             _paths = now;
             _stale = true;
+            // One device reports several interfaces in a row.
+            _changed.Change(1200, Timeout.Infinite);
         }
-        // One device reports several interfaces in a row.
-        _changed.Change(1200, Timeout.Infinite);
     }
 
     private void Scan()
@@ -360,6 +369,8 @@ public sealed class HidPeripheralRgbPlugin : ILightingPlugin
             if (!dev.TryOpen(out var stream)) return false;
             using (stream)
             {
+                stream.ReadTimeout = 500;
+                stream.WriteTimeout = 500;
                 var attrBuf = new byte[Math.Max(attrReport.Length, maxFeat)];
                 attrBuf[0] = attrReport.ReportID;
                 stream.GetFeature(attrBuf);
@@ -410,7 +421,7 @@ public sealed class HidPeripheralRgbPlugin : ILightingPlugin
                     IsFalchion = displayName == "ROG Falchion RX Low Profile" && dev.ProductID is AsusReceiver.ProductId or 0x1B06,
                     Keyboard = keyboard,
                     LampCount = lampCount,
-                    FrameMs = Math.Max(66, (int)Math.Ceiling(interval / 1000.0)),
+                    FrameMs = Math.Clamp((int)Math.Ceiling(interval / 1000.0), 66, 500),
                     RangeReportId = rangeReport.ReportID,
                     RangeReportLength = Math.Max(rangeReport.Length, maxFeat),
                     ControlReportId = ctrlReport?.ReportID ?? 0x06,
@@ -497,12 +508,13 @@ public sealed class HidPeripheralRgbPlugin : ILightingPlugin
     public void Dispose()
     {
         DeviceList.Local.Changed -= OnDevicesChanged;
-        _changed.Dispose();
         // The program ends even when a device does not answer.
         Task.Run(() =>
         {
             lock (_sync)
             {
+                _disposed = true;
+                _changed.Dispose();
                 foreach (var zone in _zones) zone.Dispose();
                 _zones.Clear();
                 _falchion = null;

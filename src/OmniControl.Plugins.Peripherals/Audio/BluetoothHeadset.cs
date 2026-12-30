@@ -83,19 +83,31 @@ public static class BluetoothHeadset
 
     private static bool Ask(string endpointId, uint request)
     {
+        IDevice? endpoint = null, driver = null;
+        object? topology = null, control = null;
+        IConnector? connector = null;
         try
         {
             var devices = (IDevices)EndpointFacts.Devices.Value;
-            if (devices.GetDevice(endpointId, out var endpoint) != 0) return false;
+            if (devices.GetDevice(endpointId, out endpoint) != 0) return false;
             var topologyId = typeof(ITopology).GUID;
-            if (endpoint.Activate(topologyId, ClsctxAll, IntPtr.Zero, out var topology) != 0 || ((ITopology)topology).GetConnector(0, out var connector) != 0) return false;
-            if (connector.GetDeviceIdConnectedTo(out var driverId) != 0 || devices.GetDevice(driverId, out var driver) != 0) return false;
+            if (endpoint.Activate(topologyId, ClsctxAll, IntPtr.Zero, out topology) != 0 || ((ITopology)topology).GetConnector(0, out connector) != 0) return false;
+            if (connector.GetDeviceIdConnectedTo(out var driverId) != 0 || devices.GetDevice(driverId, out driver) != 0) return false;
             var controlId = typeof(IControl).GUID;
-            if (driver.Activate(controlId, ClsctxAll, IntPtr.Zero, out var control) != 0) return false;
+            if (driver.Activate(controlId, ClsctxAll, IntPtr.Zero, out control) != 0) return false;
             var property = new Property { Set = BluetoothAudio, Id = request, Flags = TypeGet };
             return ((IControl)control).KsProperty(property, (uint)Marshal.SizeOf<Property>(), IntPtr.Zero, 0, out _) == 0;
         }
         catch (Exception ex) when (ex is COMException or InvalidCastException) { return false; }
+        finally
+        {
+            static void Release(object? com) { if (com != null && Marshal.IsComObject(com)) Marshal.ReleaseComObject(com); }
+            Release(control);
+            Release(driver);
+            Release(connector);
+            Release(topology);
+            Release(endpoint);
+        }
     }
 
     [StructLayout(LayoutKind.Sequential)]

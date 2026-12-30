@@ -27,7 +27,13 @@ public sealed class NvidiaCard : INvidiaCard
 
     public async Task<IReadOnlyList<string>?> UsersAsync()
     {
-        var (code, text) = await RunAsync("nvidia-smi.exe", "--query-compute-apps=name --format=csv,noheader");
+        string smi = Path.Combine(Environment.SystemDirectory, "nvidia-smi.exe");
+        if (!File.Exists(smi))
+        {
+            string legacy = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "NVIDIA Corporation", "NVSMI", "nvidia-smi.exe");
+            if (File.Exists(legacy)) smi = legacy;
+        }
+        var (code, text) = await RunAsync(smi, "--query-compute-apps=name --format=csv,noheader");
         return code == 0 ? Names(text) : null;
     }
 
@@ -46,7 +52,7 @@ public sealed class NvidiaCard : INvidiaCard
     }
 
     private static ProcessStartInfo Hidden(string file, string arguments)
-        => new(Path.Combine(Environment.SystemDirectory, file), arguments) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+        => new(Path.IsPathRooted(file) ? file : Path.Combine(Environment.SystemDirectory, file), arguments) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
 
     private static async Task<(int Code, string Text)> RunAsync(string file, string arguments)
     {

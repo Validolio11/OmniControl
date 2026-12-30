@@ -40,6 +40,7 @@ public sealed class UniversalPeripheralsPlugin : IPeripheralPlugin
 
     public async Task<IReadOnlyList<PeripheralDeviceInfo>> ScanPeripheralsAsync(CancellationToken cancellationToken = default)
     {
+        if (!IsEnabled) return Array.Empty<PeripheralDeviceInfo>();
         return await Task.Run(() =>
         {
             var results = new List<PeripheralDeviceInfo>();
@@ -59,8 +60,13 @@ public sealed class UniversalPeripheralsPlugin : IPeripheralPlugin
                     var key = $"{group.Key.VendorID:X4}:{group.Key.ProductID:X4}";
                     if (!seenVidPid.Add(key)) continue;
 
+                    static int ReportWeight(HidDevice d)
+                    {
+                        try { return d.GetMaxFeatureReportLength() + d.GetMaxOutputReportLength(); }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException) { return -1; }
+                    }
                     var representative = group
-                        .OrderByDescending(d => d.GetMaxFeatureReportLength() + d.GetMaxOutputReportLength())
+                        .OrderByDescending(ReportWeight)
                         .First();
 
                     string vendor = KnownVendors[group.Key.VendorID];
@@ -137,16 +143,16 @@ public sealed class UniversalPeripheralsPlugin : IPeripheralPlugin
         foreach (var node in bluetooth.Where(n => n.Id.StartsWith(@"BTHENUM\DEV_", StringComparison.OrdinalIgnoreCase) || n.Id.StartsWith(@"BTHLE\DEV_", StringComparison.OrdinalIgnoreCase)))
         {
             // Paired devices stay in the tree while they are away.
-            if (node.Name is not { } name || node.Byte(DeviceProperty.IsConnected) is 0 || results.Any(r => r.Name == name)) continue;
+            if (node.Name is not { } name || node.Byte(DeviceProperty.IsConnected) is null or 0 || results.Any(r => r.Name == name)) continue;
 
             // Windows keeps the charge on one of the profile nodes that carry the same address.
-            string address = node.Id.Split('\\')[1][4..];
-            int? battery = bluetooth.Where(n => n.Id.Contains(address, StringComparison.OrdinalIgnoreCase))
+            string address = node.Id.Split('\\').ElementAtOrDefault(1) is { Length: > 4 } part ? part[4..] : "";
+            int? battery = address.Length == 0 ? null : bluetooth.Where(n => n.Id.Contains(address, StringComparison.OrdinalIgnoreCase))
                 .Select(n => n.Byte(DeviceProperty.BluetoothBattery)).FirstOrDefault(b => b is <= 100);
             bool isAudio = new[] { "Arctis", "Nova", "Head", "Buds", "Pods", "Sony" }.Any(p => name.Contains(p, StringComparison.OrdinalIgnoreCase));
 
             // The input services of classic Bluetooth and of Bluetooth LE.
-            bool isInput = bluetooth.Any(n => n.Id.Contains(address, StringComparison.OrdinalIgnoreCase)
+            bool isInput = address.Length > 0 && bluetooth.Any(n => n.Id.Contains(address, StringComparison.OrdinalIgnoreCase)
                 && (n.Id.Contains("{00001124-", StringComparison.OrdinalIgnoreCase) || n.Id.Contains("{00001812-", StringComparison.OrdinalIgnoreCase)));
 
             results.Add(new PeripheralDeviceInfo
@@ -191,7 +197,14 @@ public sealed class UniversalPeripheralsPlugin : IPeripheralPlugin
                 sb.AppendLine($"Знайдено HID-інтерфейсів: {interfaces.Count}");
                 foreach (var iface in interfaces)
                 {
-                    sb.AppendLine($"  • In:{iface.GetMaxInputReportLength()}B Out:{iface.GetMaxOutputReportLength()}B Feat:{iface.GetMaxFeatureReportLength()}B | {iface.DevicePath}");
+                    try
+                    {
+                        sb.AppendLine($"  • In:{iface.GetMaxInputReportLength()}B Out:{iface.GetMaxOutputReportLength()}B Feat:{iface.GetMaxFeatureReportLength()}B | {iface.DevicePath}");
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+                    {
+                        sb.AppendLine($"  • Недоступно ({ex.Message}) | {iface.DevicePath}");
+                    }
                 }
             }
             else

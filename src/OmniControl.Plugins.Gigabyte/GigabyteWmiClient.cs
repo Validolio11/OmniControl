@@ -48,17 +48,21 @@ public sealed class GigabyteWmiClient : ILaptopBus
 
         try
         {
-            _getInstance?.Dispose();
-            _setInstance?.Dispose();
+            (var oldGet, var oldSet) = (_getInstance, _setInstance);
+            (_getInstance, _setInstance) = (null, null);
+            oldGet?.Dispose();
+            oldSet?.Dispose();
 
-            _getInstance = GetFirstInstance(GetClassName);
-            _setInstance = GetFirstInstance(SetClassName);
-
-            if (IsConnected)
+            var get = GetFirstInstance(GetClassName);
+            var set = get != null ? GetFirstInstance(SetClassName) : null;
+            if (get != null && set != null)
             {
+                (_getInstance, _setInstance) = (get, set);
                 LastError = string.Empty;
                 return true;
             }
+            get?.Dispose();
+            set?.Dispose();
 
             LastError = "Екземпляр GB_WMIACPI недоступний.";
             return false;
@@ -78,7 +82,8 @@ public sealed class GigabyteWmiClient : ILaptopBus
     private static ManagementObject? GetFirstInstance(string className)
     {
         using var searcher = new ManagementObjectSearcher(WmiNamespace, $"SELECT * FROM {className}");
-        foreach (ManagementObject obj in searcher.Get())
+        using var results = searcher.Get();
+        foreach (ManagementObject obj in results)
         {
             return obj;
         }
@@ -97,7 +102,8 @@ public sealed class GigabyteWmiClient : ILaptopBus
         await AwayFromWindowAsync(ct);
         try
         {
-            using var outParams = _getInstance.InvokeMethod(methodName, null, null);
+            if (_getInstance is not { } laptop) return null;
+            using var outParams = laptop.InvokeMethod(methodName, null, null);
             if (outParams == null) return null;
 
             foreach (PropertyData prop in outParams.Properties)
@@ -129,9 +135,10 @@ public sealed class GigabyteWmiClient : ILaptopBus
         await AwayFromWindowAsync(ct);
         try
         {
-            using var inParams = _getInstance.GetMethodParameters("GetFanIndexValue");
+            if (_getInstance is not { } laptop) return null;
+            using var inParams = laptop.GetMethodParameters("GetFanIndexValue");
             inParams["Index"] = index;
-            using var outParams = _getInstance.InvokeMethod("GetFanIndexValue", inParams, null);
+            using var outParams = laptop.InvokeMethod("GetFanIndexValue", inParams, null);
             return outParams?["Temperture"] is { } temperature && outParams["Value"] is { } speed ? (Convert.ToByte(temperature), Convert.ToByte(speed)) : null;
         }
         catch (Exception ex)
@@ -148,9 +155,10 @@ public sealed class GigabyteWmiClient : ILaptopBus
         await AwayFromWindowAsync(ct);
         try
         {
-            using var inParams = _getInstance.GetMethodParameters("GetLightBar");
+            if (_getInstance is not { } laptop) return (false, 0, 0, 0, 0, 0);
+            using var inParams = laptop.GetMethodParameters("GetLightBar");
             inParams["Index"] = index;
-            using var outParams = _getInstance.InvokeMethod("GetLightBar", inParams, null);
+            using var outParams = laptop.InvokeMethod("GetLightBar", inParams, null);
             if (outParams == null) return (false, 0, 0, 0, 0, 0);
 
             byte r = Convert.ToByte(outParams["Red"] ?? 0);
@@ -213,12 +221,15 @@ public sealed class GigabyteWmiClient : ILaptopBus
     {
         // A command that is on its way ends first; the next one finds nothing to talk to.
         bool isFree = _lock.Wait(1500);
-        _settled.Dispose();
-        Guard.Survived();
         (var get, var set) = (_getInstance, _setInstance);
         (_getInstance, _setInstance) = (null, null);
-        get?.Dispose();
-        set?.Dispose();
-        if (isFree) _lock.Release();
+        _settled.Dispose();
+        if (isFree)
+        {
+            Guard.Survived();
+            get?.Dispose();
+            set?.Dispose();
+            _lock.Release();
+        }
     }
 }

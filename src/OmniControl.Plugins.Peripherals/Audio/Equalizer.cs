@@ -103,9 +103,17 @@ public sealed class Equalizer : IMMNotificationClient, IDisposable
             _route = new AudioRoute(targetId, carrierId, old?.CarrierVolume ?? volume.MasterVolumeLevelScalar, old?.CarrierMuted ?? volume.Mute,
                 speakers == null ? null : name, speakers);
             _route.Save();
-            if (_guard is not { HasExited: false }) _guard = AudioRoute.StartGuard();
+            if (_guard is not { HasExited: false })
+            {
+                _guard?.Dispose();
+                _guard = AudioRoute.StartGuard();
+            }
 
-            if (speakers != null && !MonitorSpeakers.Set(name, 0)) _route = _route with { Monitor = null, MonitorVolume = null };
+            if (speakers != null && !MonitorSpeakers.Set(name, 0))
+            {
+                _route = _route with { Monitor = null, MonitorVolume = null };
+                _route.Save();
+            }
             volume.Mute = ShowsMuted || heard.Mute;
             volume.MasterVolumeLevelScalar = ShowsMuted ? Math.Min(heard.MasterVolumeLevelScalar, CarrierTop) : heard.MasterVolumeLevelScalar;
 
@@ -147,15 +155,20 @@ public sealed class Equalizer : IMMNotificationClient, IDisposable
 
     private void StopListening()
     {
-        try
-        {
-            if (_carrier != null) _carrier.AudioEndpointVolume.OnVolumeNotification -= OnCarrierVolume;
-            if (_target != null) _target.AudioEndpointVolume.OnVolumeNotification -= OnTargetVolume;
-            _carrier?.Dispose();
-            _target?.Dispose();
-        }
-        catch (System.Runtime.InteropServices.COMException) { }
+        var (carrier, target) = (_carrier, _target);
         _carrier = _target = null;
+        if (carrier != null)
+        {
+            try { carrier.AudioEndpointVolume.OnVolumeNotification -= OnCarrierVolume; }
+            catch (System.Runtime.InteropServices.COMException) { }
+            finally { carrier.Dispose(); }
+        }
+        if (target != null)
+        {
+            try { target.AudioEndpointVolume.OnVolumeNotification -= OnTargetVolume; }
+            catch (System.Runtime.InteropServices.COMException) { }
+            finally { target.Dispose(); }
+        }
     }
 
     /// <summary>Picks a quiet second output. Displays come first: they add no sound effects of their own.</summary>
@@ -183,7 +196,8 @@ public sealed class Equalizer : IMMNotificationClient, IDisposable
     // The timer is not pushed back by the next message, or a slider would do nothing until it stops.
     private void OnCarrierVolume(AudioVolumeNotificationData data)
     {
-        if (Interlocked.Exchange(ref _isVolumeWaiting, 1) == 0) _volume.Change(40, Timeout.Infinite);
+        if (!_disposed && Interlocked.Exchange(ref _isVolumeWaiting, 1) == 0)
+            try { _volume.Change(40, Timeout.Infinite); } catch (ObjectDisposedException) { }
     }
 
     /// <summary>The volume was changed on the headset itself or in this program.</summary>
@@ -243,7 +257,8 @@ public sealed class Equalizer : IMMNotificationClient, IDisposable
 
     private void Recheck(int delay = 500)
     {
-        if (!_disposed) _recheck.Change(delay, Timeout.Infinite);
+        if (!_disposed)
+            try { _recheck.Change(delay, Timeout.Infinite); } catch (ObjectDisposedException) { }
     }
 
     private Task RecheckAsync() => !_wanted ? Task.CompletedTask : Locked(async () =>
@@ -264,10 +279,16 @@ public sealed class Equalizer : IMMNotificationClient, IDisposable
 
     private string? NextTarget(AudioRoute gone)
     {
-        var active = _devices.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active).ToList();
-        // Something that can be heard: speakers or headphones before a display.
-        return active.OrderBy(d => AudioKind.FormFactor(d) is AudioKind.Display or AudioKind.Spdif or AudioKind.OtherDigital ? 1 : 0)
-            .Select(d => d.ID).FirstOrDefault(id => id != gone.TargetId);
+        string? best = null;
+        int bestRank = int.MaxValue;
+        foreach (var device in _devices.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
+            using (device)
+            {
+                if (device.ID == gone.TargetId) continue;
+                int rank = AudioKind.FormFactor(device) is AudioKind.Display or AudioKind.Spdif or AudioKind.OtherDigital ? 1 : 0;
+                if (rank < bestRank) (best, bestRank) = (device.ID, rank);
+            }
+        return best;
     }
 
     void IMMNotificationClient.OnDefaultDeviceChanged(DataFlow flow, Role role, string defaultDeviceId)
@@ -286,7 +307,7 @@ public sealed class Equalizer : IMMNotificationClient, IDisposable
     {
         if (_disposed) return;
         _wanted = false;
-        _gate.Wait(3000);
+        bool hasGate = _gate.Wait(3000);
         _disposed = true;
         _recheck.Dispose();
         _volume.Dispose();
@@ -295,7 +316,11 @@ public sealed class Equalizer : IMMNotificationClient, IDisposable
         {
             Release(EqualizerState.Off);
             _devices.UnregisterEndpointNotificationCallback(this);
+            _devices.Dispose();
         }).Wait(4000);
+        _guard?.Dispose();
+        _guard = null;
+        if (hasGate) _gate.Dispose();
     }
 }
 

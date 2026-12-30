@@ -243,6 +243,7 @@ public sealed partial class MainViewModel
         if (!Settings.IsCardOff || !await Task.Run(() => _card.IsPresent)) return;
         await _card.SetHelperAsync(true);
         ForgetCardOff();
+        await Task.Run(() => _genericPlugin.LeaveCard(false));
     }
 
     private void ForgetCardOff()

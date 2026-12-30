@@ -33,6 +33,8 @@ public static class ElevationHelper
                 UseShellExecute = true,
                 Verb = "runas"
             };
+            foreach (var arg in Environment.GetCommandLineArgs().Skip(1))
+                startInfo.ArgumentList.Add(arg);
 
             using var started = Process.Start(startInfo);
             return started != null;

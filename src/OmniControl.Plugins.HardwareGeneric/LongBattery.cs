@@ -23,19 +23,21 @@ public static class LongBattery
     {
         // After a crash the values of now are already the saving ones.
         if (kept != null) GiveHertzBack(kept);
-        var before = kept is null ? new BeforeBattery(null, Overlay(), Read(Processor, BoostMode), Read(Saver, SaverThreshold)) : kept with { Hertz = null };
-        if (before.Boost != null) Write(Processor, BoostMode, 0);
-        if (before.SaverFrom != null) Write(Saver, SaverThreshold, 100);
-        Commit();
+        var scheme = kept?.Scheme ?? Scheme();
+        var before = kept is null ? new BeforeBattery(null, Overlay(), Read(scheme, Processor, BoostMode), Read(scheme, Saver, SaverThreshold), scheme) : kept with { Hertz = null, Scheme = scheme };
+        if (before.Boost != null) Write(scheme, Processor, BoostMode, 0);
+        if (before.SaverFrom != null) Write(scheme, Saver, SaverThreshold, 100);
+        Commit(scheme);
         if (before.Overlay != null) SetOverlay(MostEfficient);
         return before;
     }
 
     public static void Leave(BeforeBattery before)
     {
-        if (before.Boost is { } boost) Write(Processor, BoostMode, boost);
-        if (before.SaverFrom is { } from) Write(Saver, SaverThreshold, from);
-        Commit();
+        var scheme = before.Scheme ?? Scheme();
+        if (before.Boost is { } boost) Write(scheme, Processor, BoostMode, boost);
+        if (before.SaverFrom is { } from) Write(scheme, Saver, SaverThreshold, from);
+        Commit(scheme);
         if (before.Overlay is { } overlay) SetOverlay(overlay);
         GiveHertzBack(before);
     }
@@ -118,15 +120,15 @@ public static class LongBattery
 
     // ===== Power plan =====
 
-    private static uint? Read(Guid group, Guid setting)
-        => Scheme() is { } scheme && PowerReadDCValueIndex(IntPtr.Zero, scheme, group, setting, out uint value) == 0 ? value : null;
+    private static uint? Read(Guid? scheme, Guid group, Guid setting)
+        => scheme is { } active && PowerReadDCValueIndex(IntPtr.Zero, active, group, setting, out uint value) == 0 ? value : null;
 
-    private static void Write(Guid group, Guid setting, uint value)
+    private static void Write(Guid? scheme, Guid group, Guid setting, uint value)
     {
-        if (Scheme() is { } scheme) PowerWriteDCValueIndex(IntPtr.Zero, scheme, group, setting, value);
+        if (scheme is { } active) PowerWriteDCValueIndex(IntPtr.Zero, active, group, setting, value);
     }
 
-    private static void Commit() { if (Scheme() is { } scheme) PowerSetActiveScheme(IntPtr.Zero, scheme); }
+    private static void Commit(Guid? scheme) { if (scheme is { } active && active == Scheme()) PowerSetActiveScheme(IntPtr.Zero, active); }
 
     private static Guid? Scheme()
     {

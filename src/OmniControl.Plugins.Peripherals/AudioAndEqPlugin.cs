@@ -108,13 +108,20 @@ public sealed class AudioAndEqPlugin : IAudioPlugin
 
     private static AudioEndpointInfo BuildEndpoint(MMDevice dev, bool isCapture, bool isDefault, bool isCarrier)
     {
-        var info = new AudioEndpointInfo { Id = dev.ID, Name = AudioKind.NameOf(dev), IsCapture = isCapture, IsDefault = isDefault, IsCarrier = isCarrier };
+        var info = new AudioEndpointInfo
+        {
+            Id = dev.ID,
+            Name = AudioKind.NameOf(dev),
+            IsCapture = isCapture,
+            IsDefault = isDefault,
+            IsCarrier = isCarrier,
+            IsHeadphones = !isCapture && (AudioKind.FormFactor(dev) is AudioKind.Headphones or AudioKind.Headset || AudioKind.IsBluetooth(dev))
+        };
         try
         {
             var volume = dev.AudioEndpointVolume;
             info.VolumePercent = Math.Clamp((int)Math.Round(volume.MasterVolumeLevelScalar * 100f), 0, 100);
             info.IsMuted = volume.Mute;
-            info.IsHeadphones = !isCapture && (AudioKind.FormFactor(dev) is AudioKind.Headphones or AudioKind.Headset || AudioKind.IsBluetooth(dev));
             if (!isCapture && volume.Channels.Count == 2)
                 info.Balance = BalanceOf(volume.Channels[0].VolumeLevelScalar, volume.Channels[1].VolumeLevelScalar);
         }
@@ -129,31 +136,31 @@ public sealed class AudioAndEqPlugin : IAudioPlugin
     public static (float Left, float Right) SidesOf(float volume, int balance)
         => (volume * Math.Min(1, 1 - balance / 100f), volume * Math.Min(1, 1 + balance / 100f));
 
-    private static Task<bool> Change(string endpointId, Action<AudioEndpointVolume> action) => Task.Run(() =>
+    private static Task<bool> Change(string endpointId, Func<AudioEndpointVolume, bool> action, CancellationToken cancellationToken = default) => Task.Run(() =>
     {
         try
         {
             using var enumerator = new MMDeviceEnumerator();
             using var dev = enumerator.GetDevice(endpointId);
-            action(dev.AudioEndpointVolume);
-            return true;
+            return action(dev.AudioEndpointVolume);
         }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or ArgumentException)
         {
             return false;
         }
-    });
+    }, cancellationToken);
 
-    public Task<bool> SetVolumeAsync(string endpointId, int volumePercent, CancellationToken cancellationToken = default) 
-        => Change(endpointId, volume => volume.MasterVolumeLevelScalar = Math.Clamp(volumePercent, 0, 100) / 100f);
+    public Task<bool> SetVolumeAsync(string endpointId, int volumePercent, CancellationToken cancellationToken = default)
+        => Change(endpointId, volume => { volume.MasterVolumeLevelScalar = Math.Clamp(volumePercent, 0, 100) / 100f; return true; }, cancellationToken);
 
     public Task<bool> SetMuteAsync(string endpointId, bool muted, CancellationToken cancellationToken = default)
-        => Change(endpointId, volume => volume.Mute = muted);
+        => Change(endpointId, volume => { volume.Mute = muted; return true; }, cancellationToken);
 
     public Task<bool> SetBalanceAsync(string endpointId, int balance) => Change(endpointId, volume =>
     {
-        if (volume.Channels.Count != 2) return;
+        if (volume.Channels.Count != 2) return false;
         (volume.Channels[0].VolumeLevelScalar, volume.Channels[1].VolumeLevelScalar) = SidesOf(volume.MasterVolumeLevelScalar, Math.Clamp(balance, -100, 100));
+        return true;
     });
 
     public async Task<bool> SetDefaultEndpointAsync(string endpointId, CancellationToken cancellationToken = default)

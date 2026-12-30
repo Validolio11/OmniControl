@@ -56,7 +56,7 @@ public static class AsusKeyboard
         lock (AsusLink.Gate)
         {
             foreach (var device in AsusLink.Find(SettingsUsage, AsusReceiver.ProductId))
-                return AsusLink.Open(device, use);
+                if (AsusLink.Open(device, use) is { } result) return result;
             return default;
         }
     }

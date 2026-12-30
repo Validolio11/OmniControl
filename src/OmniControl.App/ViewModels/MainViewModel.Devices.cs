@@ -193,7 +193,7 @@ public sealed partial class MainViewModel
     {
         if (_showingGains) return;
         Settings.CustomEqGains = EqBands.Select(b => b.Gain).ToArray();
-        _audioPlugin.Equalizer.SetGains(Settings.CustomEqGains);
+        if (_audioPlugin.IsEnabled) _audioPlugin.Equalizer.SetGains(Settings.CustomEqGains);
         if (SelectedEqId != OwnSound)
         {
             RememberEq(OwnSound);
@@ -211,6 +211,7 @@ public sealed partial class MainViewModel
 
     private void OnEqualizerChanged() => System.Windows.Application.Current?.Dispatcher.InvokeAsync(async () =>
     {
+        if (_isDisposed) return;
         _eqState = _audioPlugin.Equalizer.State;
         OnPropertyChanged(nameof(EqProblem));
         OnPropertyChanged(nameof(HasEqProblem));

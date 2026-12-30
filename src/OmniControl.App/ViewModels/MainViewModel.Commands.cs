@@ -118,12 +118,23 @@ public sealed partial class MainViewModel
     public AudioItem? MainOutput => AudioItems.FirstOrDefault(a => a is { IsDefault: true, IsCapture: false })
         ?? AudioItems.FirstOrDefault(a => !a.IsCapture);
 
+    private readonly Dictionary<string, int> _volumeTurns = new(), _balanceTurns = new();
+
     public async void OnVolumeMoved(AudioItem item)
     {
-        await SetAudioVolumeAsync(item.Id, item.Volume);
+        int turn = _volumeTurns[item.Id] = _volumeTurns.GetValueOrDefault(item.Id) + 1;
+        await Task.Delay(35);
+        if (_isDisposed || _volumeTurns.GetValueOrDefault(item.Id) != turn) return;
+        await _audioPlugin.SetVolumeAsync(item.Id, item.Volume);
     }
 
-    public async void OnBalanceMoved(AudioItem item) => await _audioPlugin.SetBalanceAsync(item.Id, item.Balance);
+    public async void OnBalanceMoved(AudioItem item)
+    {
+        int turn = _balanceTurns[item.Id] = _balanceTurns.GetValueOrDefault(item.Id) + 1;
+        await Task.Delay(35);
+        if (_isDisposed || _balanceTurns.GetValueOrDefault(item.Id) != turn) return;
+        await _audioPlugin.SetBalanceAsync(item.Id, item.Balance);
+    }
 
     // ===== Keyboard brightness in the tray panel =====
 

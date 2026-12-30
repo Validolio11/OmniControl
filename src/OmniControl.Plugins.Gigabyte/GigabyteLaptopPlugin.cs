@@ -172,9 +172,10 @@ public sealed class GigabyteLaptopPlugin : ISensorProviderPlugin, IFanAndPowerPl
         if (battTemp is > 0)
         {
             // ACPI battery temp is often in 0.1K or °C
-            snapshot.BatteryTempC = battTemp.Value > 2000
+            double tempC = battTemp.Value > 2000
                 ? Math.Round((battTemp.Value / 10.0) - 273.15, 1)
                 : battTemp.Value;
+            if (tempC is > 0 and < 130) snapshot.BatteryTempC = tempC;
         }
 
         var winLock = await _wmi.GetScalarAsync("GetWinkeyBlocking", cancellationToken);
@@ -242,7 +243,7 @@ public sealed class GigabyteLaptopPlugin : ISensorProviderPlugin, IFanAndPowerPl
         bool ok = await Send("SetFixedFanStatus", 0)
             && await Send("SetStepFanStatus", (byte)(mode == FanControlMode.CustomCurve ? 1 : 0))
             && await Send("SetAutoFanStatus", (byte)(mode == FanControlMode.Turbo ? 1 : 0));
-        if (hasQuiet) ok &= await Send("SetSmartCool", (byte)(mode == FanControlMode.Silent ? 1 : 0));
+        if (hasQuiet && ok) ok = await Send("SetSmartCool", (byte)(mode == FanControlMode.Silent ? 1 : 0));
         return ok;
     }
 
@@ -261,19 +262,29 @@ public sealed class GigabyteLaptopPlugin : ISensorProviderPlugin, IFanAndPowerPl
         // are written from the hot end, all others from the cold end: so neither half cools less than both curves do.
         bool isFromTop = table.Select((t, i) => kept[i] is { } old && t.Temperature <= old.Temperature).All(earlier => earlier);
         bool ok = await _wmi.InvokeSetByteAsync("SetFixedFanStatus", 0, cancellationToken);
-        for (int n = 0; ok && n < table.Count; n++)
+        bool wroteStep = false;
+        try
         {
-            int i = isFromTop ? table.Count - 1 - n : n;
-            if (kept[i] == table[i]) continue;
-            // "Temperture" is how the BIOS spells it.
-            ok = await _wmi.InvokeSetNamedAsync("SetFanIndexValue", new() { ["Index"] = (byte)i, ["Temperture"] = table[i].Temperature, ["Value"] = table[i].Speed }, cancellationToken)
-                && await _wmi.GetFanStepAsync((byte)i, cancellationToken) == table[i];
+            for (int n = 0; ok && n < table.Count; n++)
+            {
+                int i = isFromTop ? table.Count - 1 - n : n;
+                if (kept[i] == table[i]) continue;
+                wroteStep = true;
+                // "Temperture" is how the BIOS spells it.
+                ok = await _wmi.InvokeSetNamedAsync("SetFanIndexValue", new() { ["Index"] = (byte)i, ["Temperture"] = table[i].Temperature, ["Value"] = table[i].Speed }, cancellationToken)
+                    && await _wmi.GetFanStepAsync((byte)i, cancellationToken) == table[i];
+            }
+            ok = ok && await _wmi.InvokeSetByteAsync("SetAutoFanStatus", 0, cancellationToken)
+                && await _wmi.InvokeSetByteAsync("SetStepFanStatus", 1, cancellationToken)
+                && await IsOnCurveAsync();
         }
-        ok = ok && await _wmi.InvokeSetByteAsync("SetAutoFanStatus", 0, cancellationToken)
-            && await _wmi.InvokeSetByteAsync("SetStepFanStatus", 1, cancellationToken)
-            && await IsOnCurveAsync();
+        catch (OperationCanceledException) when (wroteStep)
+        {
+            await ModeAsync(FanControlMode.Auto, 0, CancellationToken.None);
+            throw;
+        }
         // Half a curve is worse than none.
-        if (!ok) await ModeAsync(FanControlMode.Auto, 0, cancellationToken);
+        if (!ok) await ModeAsync(FanControlMode.Auto, 0, CancellationToken.None);
         return ok;
 
         async Task<bool> IsOnCurveAsync() => await _wmi.GetScalarAsync("GetStepFanStatus", cancellationToken) == 1
@@ -406,7 +417,7 @@ public sealed class GigabyteLaptopPlugin : ISensorProviderPlugin, IFanAndPowerPl
             if (!IsEnabled || !_wmi.IsConnected) return false;
 
             byte kbLevel = (byte)(isOff ? 0 : Math.Clamp((int)Math.Ceiling(bright / 25.0), 1, 4));
-            await _wmi.InvokeSetByteAsync("SetKeyBoardBackLight", kbLevel, cancellationToken);
+            bool kbOk = await _wmi.InvokeSetByteAsync("SetKeyBoardBackLight", kbLevel, cancellationToken);
 
             var rgbArgs = new Dictionary<string, object>
             {
@@ -417,7 +428,7 @@ public sealed class GigabyteLaptopPlugin : ISensorProviderPlugin, IFanAndPowerPl
                 ["Green"] = isOff ? (byte)0 : color.G,
                 ["Blue"] = isOff ? (byte)0 : color.B
             };
-            return await _wmi.InvokeSetNamedAsync("SetRGBLed", rgbArgs, cancellationToken);
+            return await _wmi.InvokeSetNamedAsync("SetRGBLed", rgbArgs, cancellationToken) && kbOk;
         }
 
         if (zoneId == "gb_lightbar")
