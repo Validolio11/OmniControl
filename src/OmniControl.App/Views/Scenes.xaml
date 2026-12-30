@@ -610,7 +610,7 @@
 
                     <!-- Mouse -->
                     <Canvas Visibility="{Binding DeviceView, Converter={StaticResource ShowFor}, ConverterParameter=mouse}">
-                        <ContentControl Canvas.Left="332" Canvas.Top="266" Width="296" Focusable="False" Content="{Binding Mouse.Profiles}" ContentTemplate="{StaticResource DeviceProfiles}" />
+                        <ContentControl Canvas.Left="342" Canvas.Top="266" Width="276" Focusable="False" Content="{Binding Mouse.Profiles}" ContentTemplate="{StaticResource DeviceProfiles}" />
                         <StackPanel Canvas.Left="0" Canvas.Top="20" Width="330" Visibility="{Binding Mouse.HasMemory, Converter={StaticResource ShowIf}}">
                             <DockPanel>
                                 <TextBlock DockPanel.Dock="Right" VerticalAlignment="Bottom" Margin="0,0,0,8" Style="{StaticResource Quiet}" Text="DPI" />
@@ -670,7 +670,7 @@
 
                     <!-- Keyboard -->
                     <Canvas Visibility="{Binding DeviceView, Converter={StaticResource ShowFor}, ConverterParameter=keyboard}">
-                        <ContentControl Canvas.Left="332" Canvas.Top="266" Width="296" Focusable="False" Content="{Binding Keyboard.Profiles}" ContentTemplate="{StaticResource DeviceProfiles}" />
+                        <ContentControl Canvas.Left="342" Canvas.Top="266" Width="276" Focusable="False" Content="{Binding Keyboard.Profiles}" ContentTemplate="{StaticResource DeviceProfiles}" />
                         <StackPanel Canvas.Left="0" Canvas.Top="20" Width="330">
                             <HeaderedContentControl Style="{StaticResource Tuner}" Header="Повтор утриманої клавіші" Tag="{Binding Keyboard.SpeedText}"><Slider Maximum="31" LargeChange="4" IsSnapToTickEnabled="True" Value="{Binding Keyboard.Speed}" AutomationProperties.Name="Повтор утриманої клавіші" /></HeaderedContentControl>
                             <HeaderedContentControl Style="{StaticResource Tuner}" Header="Пауза перед повтором" Tag="{Binding Keyboard.DelayText}"><Slider Maximum="3" LargeChange="1" IsSnapToTickEnabled="True" Value="{Binding Keyboard.Delay}" AutomationProperties.Name="Пауза перед повтором" /></HeaderedContentControl>
