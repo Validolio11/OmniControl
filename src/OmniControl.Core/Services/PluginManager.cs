@@ -9,6 +9,10 @@ public sealed class PluginManager : IDisposable
     private readonly SettingsService _settings;
     private readonly HashSet<IHardwarePlugin> _started = new();
 
+    /// <summary>A sensor that hangs may hold the others only so long.</summary>
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(3);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<IHardwarePlugin, Task> _late = new();
+
     public IReadOnlyList<IHardwarePlugin> AllPlugins => _plugins;
 
     public PluginManager(SettingsService settings)
@@ -60,9 +64,22 @@ public sealed class PluginManager : IDisposable
 
         foreach (var provider in providers)
         {
+            // One that has not answered yet is not asked again; its numbers stay unknown until it does.
+            if (_late.TryGetValue(provider, out var late))
+            {
+                if (!late.IsCompleted) continue;
+                _late.TryRemove(provider, out _);
+            }
             try
             {
-                await provider.PopulateSnapshotAsync(snapshot, cancellationToken);
+                var target = snapshot;
+                var reading = Task.Run(() => provider.PopulateSnapshotAsync(target, cancellationToken), cancellationToken);
+                if (await Task.WhenAny(reading, Task.Delay(Patience, cancellationToken)) == reading) await reading;
+                else
+                {
+                    _late[provider] = reading;
+                    snapshot = snapshot.Copy();
+                }
             }
             catch
             {

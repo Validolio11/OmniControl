@@ -25,10 +25,25 @@ public sealed class KeyboardPreview : FrameworkElement
     public KeyboardPreview()
     {
         _timer.Tick += (_, _) => Paint(LightingPattern.Now);
-        Loaded += (_, _) => Refresh();
-        Unloaded += (_, _) => _timer.Stop();
+        Loaded += (_, _) =>
+        {
+            // A minimized window still counts as visible.
+            if (_window != null) _window.StateChanged -= OnWindowChanged;
+            _window = Window.GetWindow(this);
+            if (_window != null) _window.StateChanged += OnWindowChanged;
+            Refresh();
+        };
+        Unloaded += (_, _) =>
+        {
+            _timer.Stop();
+            if (_window != null) _window.StateChanged -= OnWindowChanged;
+            _window = null;
+        };
         IsVisibleChanged += (_, _) => Refresh();
     }
+
+    private Window? _window;
+    private void OnWindowChanged(object? sender, EventArgs e) => Refresh();
 
     private static void Update(DependencyObject sender, DependencyPropertyChangedEventArgs e) => ((KeyboardPreview)sender).Refresh();
 
@@ -67,7 +82,7 @@ public sealed class KeyboardPreview : FrameworkElement
     private void Refresh()
     {
         _brush = Light is { } light && Keyboard is { } keyboard ? new LightBrush(light, keyboard.Size.Area) : null;
-        _timer.IsEnabled = IsLoaded && IsVisible && Light is { Brightness: > 0 } shown && LightingPattern.IsAnimated(shown.Effect);
+        _timer.IsEnabled = IsLoaded && IsVisible && _window?.WindowState != WindowState.Minimized && Light is { Brightness: > 0 } shown && LightingPattern.IsAnimated(shown.Effect);
         Paint(LightingPattern.Now);
     }
 

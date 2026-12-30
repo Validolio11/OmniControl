@@ -26,7 +26,7 @@ public readonly record struct RgbColor(byte R, byte G, byte B)
 
     public static RgbColor FromHex(string hex)
     {
-        var clean = hex.Trim().TrimStart('#');
+        var clean = (hex ?? "").Trim().TrimStart('#');
         if (clean.Length == 6 &&
             byte.TryParse(clean[0..2], System.Globalization.NumberStyles.HexNumber, null, out var r) &&
             byte.TryParse(clean[2..4], System.Globalization.NumberStyles.HexNumber, null, out var g) &&

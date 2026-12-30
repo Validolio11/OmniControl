@@ -28,31 +28,62 @@ public sealed class SettingsService
 
     public AppSettings Load()
     {
+        _isUnread = false;
         try
         {
             if (File.Exists(SettingsFilePath))
             {
-                var json = File.ReadAllText(SettingsFilePath);
+                var json = ReadPatiently();
                 var loaded = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
                 if (loaded != null)
                 {
-                    Current = loaded;
+                    Current = Complete(loaded);
                     return Current;
                 }
             }
         }
         catch
         {
-            // The defaults will be saved over it, so the unreadable file is kept aside.
-            try { File.Copy(SettingsFilePath, SettingsFilePath + ".broken", overwrite: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            // The defaults will be saved over it, so the unreadable file is kept aside, now or before the first save.
+            _isUnread = !KeepAside();
         }
 
         Current = new AppSettings();
         return Current;
     }
 
+    private bool _isUnread;
+
+    private bool KeepAside()
+    {
+        try { File.Copy(SettingsFilePath, SettingsFilePath + ".broken", overwrite: true); return true; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>An antivirus or a backup may hold the file for a moment, just when the program starts with Windows.</summary>
+    private string ReadPatiently()
+    {
+        for (int i = 0; ; i++)
+        {
+            try { return File.ReadAllText(SettingsFilePath); }
+            catch (IOException) when (i < 10) { Thread.Sleep(100); }
+        }
+    }
+
+    /// <summary>A list written as null, by hand or by another version, is an empty one.</summary>
+    private static AppSettings Complete(AppSettings loaded)
+    {
+        var usual = new AppSettings();
+        foreach (var property in typeof(AppSettings).GetProperties())
+            if (property.CanWrite && !property.PropertyType.IsValueType && property.GetValue(loaded) == null && property.GetValue(usual) is { } value) property.SetValue(loaded, value);
+        return loaded;
+    }
+
     public void Save()
     {
+        // What could not be read must not be lost: without a copy of it nothing is written.
+        if (_isUnread && File.Exists(SettingsFilePath) && !KeepAside()) return;
+        _isUnread = false;
         try
         {
             Directory.CreateDirectory(SettingsDirectory);

@@ -61,6 +61,8 @@ public sealed class LightBrush
     public RgbColor At(double now, double x, double y)
     {
         if (_level == 0) return default;
+        // One width for everything means one colour everywhere, also for the effects that waver from key to key.
+        if (IsUniform) (x, y) = (0, 0);
         double t = _state.Speed.At(now), way = _look.Direction switch
         {
             LightDirection.Left => -x,

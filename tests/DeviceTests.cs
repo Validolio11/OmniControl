@@ -518,17 +518,17 @@ public class DeviceTests
     public void Bios_CommandThatCutThePowerIsBlocked()
     {
         string file = GuardFile();
-        new BiosGuard(file).Before("SetFixedFanStatus"); // the power goes here
+        new BiosGuard(file).Before("SetFanIndexValue"); // the power goes here
         var next = new BiosGuard(file, () => DateTime.UtcNow.AddMinutes(1));
         next.Load();
-        Assert.Equal("SetFixedFanStatus", next.Blamed);
-        Assert.False(next.MaySend("SetFixedFanStatus"));
+        Assert.Equal("SetFanIndexValue", next.Blamed);
+        Assert.False(next.MaySend("SetFanIndexValue"));
         Assert.True(next.MaySend("SetChargeStop"));
         // It stays blocked, but is reported only once.
         var later = new BiosGuard(file, () => DateTime.UtcNow.AddMinutes(2));
         later.Load();
         Assert.Null(later.Blamed);
-        Assert.False(later.MaySend("SetFixedFanStatus"));
+        Assert.False(later.MaySend("SetFanIndexValue"));
     }
 
     [Fact]

@@ -13,7 +13,9 @@ public sealed class DriverItemInfo
     /// <summary>Built-in Windows drivers carry old dates on purpose and update with the system.</summary>
     private bool IsPartOfWindows => DriverVersion.StartsWith("10.0.", StringComparison.Ordinal) &&
         Manufacturer.Contains("Microsoft", StringComparison.OrdinalIgnoreCase);
-    public bool IsOutdatedHint => !IsPartOfWindows && DriverDate.HasValue && DriverDate.Value < DateTime.Now.AddYears(-2);
+    /// <summary>Intel dates its chipset files 1968, so that any other driver wins over them. No real driver is that old.</summary>
+    private static bool IsReal(DateTime date) => date.Year >= 1990;
+    public bool IsOutdatedHint => !IsPartOfWindows && DriverDate is { } date && IsReal(date) && date < DateTime.Now.AddYears(-2);
     public string StatusText => HasProblem ? "Помилка пристрою" : (IsOutdatedHint ? "Варто перевірити" : "Актуальний");
 }
 

@@ -59,9 +59,12 @@ internal sealed class LampFrameClock(int intervalMs)
 
     internal sealed class Playback(LampFrameClock clock, Action<double> send, Action close, Action? failed) : IDisposable
     {
+        /// <summary>How long somebody who ends an effect waits for a frame that is on its way. An ordinary one takes much less.</summary>
+        private const int FrameMs = 250;
         private readonly object _gate = new();
         private readonly TaskCompletionSource<bool> _first = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private volatile bool _stopped;
+        private int _closed;
         public bool IsPlaying => !_stopped && _first.Task is { IsCompletedSuccessfully: true, Result: true };
 
         public Task<bool> FirstFrame => _first.Task;
@@ -77,25 +80,35 @@ internal sealed class LampFrameClock(int intervalMs)
                     send(timestamp);
                     _first.TrySetResult(true);
                 }
-                catch (Exception ex) when (ex is IOException or TimeoutException or InvalidOperationException or UnauthorizedAccessException or NotSupportedException)
+                // Whatever one device throws, the others go on with their light.
+                catch (Exception)
                 {
-                    // An unplugged device must not stop the rest of the frame.
+                    bool isEnded = _stopped;
                     Dispose();
-                    failed?.Invoke();
+                    if (!isEnded) failed?.Invoke();
                 }
+                // Ended while this frame was on its way, and nobody waited for it.
+                if (_stopped) Close();
             }
         }
 
+        /// <summary>Often called from the window, so a device that hangs must not hold the caller as well.</summary>
         public void Dispose()
         {
-            lock (_gate)
+            if (!_stopped)
             {
-                if (_stopped) return;
                 _stopped = true;
                 clock.Leave(this);
                 _first.TrySetResult(false);
-                try { close(); } catch (IOException) { }
             }
+            if (!Monitor.TryEnter(_gate, FrameMs)) return;
+            try { Close(); } finally { Monitor.Exit(_gate); }
+        }
+
+        private void Close()
+        {
+            if (Interlocked.Exchange(ref _closed, 1) == 1) return;
+            try { close(); } catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException or TimeoutException) { }
         }
     }
 }

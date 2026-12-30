@@ -55,21 +55,33 @@ public static class FanTable
         _ => Balance
     };
 
+    /// <summary>Fans never stand still, and a hot laptop gets air whatever was drawn: from here on the least speed rises to everything.</summary>
+    public const int Lowest = 20;
+    private static readonly FanCurvePoint[] Least = { new(75, Lowest), new(80, 30), new(85, 50), new(90, 100) };
+
+    /// <summary>
+    /// A steady speed that the laptop itself gives up when it gets hot. The fixed mode of the controller does not: it stays with
+    /// its number at any temperature, also when this program has long been gone.
+    /// </summary>
+    public static IReadOnlyList<FanCurvePoint> Steady(int percent)
+    {
+        int duty = Math.Clamp(percent, Lowest, 100);
+        return new FanCurvePoint[] { new(70, duty), new(78, Math.Max(duty, 45)), new(84, Math.Max(duty, 75)), new(90, 100) };
+    }
+
     /// <summary>All fifteen steps are filled, or the laptop would go on with old ones behind the new.</summary>
     public static IReadOnlyList<(byte Temperature, byte Speed)> Fill(IReadOnlyList<FanCurvePoint> points)
     {
         var line = points.OrderBy(p => p.TemperatureC).ToList();
-        double from = Math.Clamp(line[0].TemperatureC, 30, 80) + 1, to = Math.Clamp(line[^1].TemperatureC, from + Steps, 100);
+        double from = Math.Clamp(line[0].TemperatureC, 30, 80) + 1, to = Math.Clamp(line[^1].TemperatureC, Math.Max(from + Steps, 90), 100);
         var table = new List<(byte Temperature, byte Speed)>();
         double highest = 0;
         for (int i = 0; i < Steps; i++)
         {
             double at = i == 0 ? 0 : Math.Round(from + (to - from) * (i - 1) / (Steps - 2));
             // More heat never means less air.
-            highest = Math.Max(highest, Math.Clamp(DutyAt(line, at), 0, 100));
-            // Whatever was drawn, a very hot laptop gets everything.
-            double duty = i == Steps - 1 && to >= 90 ? 100 : highest;
-            table.Add(((byte)at, (byte)Math.Round(duty * FullSpeed / 100)));
+            highest = Math.Max(highest, Math.Clamp(DutyAt(line, at), DutyAt(Least, at), 100));
+            table.Add(((byte)at, (byte)Math.Round(highest * FullSpeed / 100)));
         }
         return table;
     }

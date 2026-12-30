@@ -52,8 +52,10 @@ public static class NvidiaDriver
     /// <summary>Windows shows 32.0.16.2147 for the driver that NVIDIA calls 621.47.</summary>
     public static Version? InstalledVersion(string? windowsVersion)
     {
-        var digits = windowsVersion?.Replace(".", "") ?? "";
-        return digits.Length >= 5 && Version.TryParse($"{digits[^5..^2]}.{digits[^2..]}", out var version) ? version : null;
+        // The last digit of the third part and all four of the last one. Windows leaves out the zeros in front: 12 stands for 0012.
+        if (!Version.TryParse(windowsVersion, out var parts) || parts.Revision is < 0 or > 9999) return null;
+        string digits = $"{parts.Build % 10}{parts.Revision:D4}";
+        return Version.Parse($"{digits[..3]}.{digits[3..]}");
     }
 
     public static (string Series, string Product)? FindProduct(string xml, string cardName)
@@ -67,9 +69,9 @@ public static class NvidiaDriver
     public static AvailableUpdateInfo? ParseAnswer(string json)
     {
         using var document = JsonDocument.Parse(json);
-        if (!document.RootElement.TryGetProperty("IDS", out var list) || list.GetArrayLength() == 0) return null;
-        var info = list[0].GetProperty("downloadInfo");
-        string Text(string key) => info.TryGetProperty(key, out var value) ? Uri.UnescapeDataString(value.GetString() ?? "") : "";
+        if (document.RootElement is not { ValueKind: JsonValueKind.Object } root || !root.TryGetProperty("IDS", out var list) || list.ValueKind != JsonValueKind.Array || list.GetArrayLength() == 0
+            || list[0] is not { ValueKind: JsonValueKind.Object } first || !first.TryGetProperty("downloadInfo", out var info) || info.ValueKind != JsonValueKind.Object) return null;
+        string Text(string key) => info.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? Uri.UnescapeDataString(value.GetString() ?? "") : "";
         string version = Text("Version"), url = Text("DownloadURL");
         return Version.TryParse(version, out _) && IsNvidia(url)
             ? new AvailableUpdateInfo

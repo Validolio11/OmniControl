@@ -70,7 +70,7 @@ public sealed class LightDraft : Observable
     {
         var saved = _settings();
         _colour = RgbColor.FromHex(saved.LastRgbHex);
-        (_brightness, _effect, _slot) = (saved.LastRgbBrightness, LightOption.For(saved.LastRgbEffect).Mode, 0);
+        (_brightness, _effect, _slot) = (Math.Clamp(saved.LastRgbBrightness, 0, 100), LightOption.For(saved.LastRgbEffect).Mode, 0);
         Choose(0);
         Changed("");
     }

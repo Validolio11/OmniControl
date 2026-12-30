@@ -21,9 +21,9 @@ public sealed record ThermalView(double? Temp, double? Load, double? Power, IRea
 {
     public Tone Tone => Temp switch { >= 90 => Tone.Hot, >= 75 => Tone.Warm, _ => Tone.Calm };
     public string PeakText => Samples.Max() is double peak ? $"{peak:0}°" : "—";
-    public string TempText => Temp is double t ? $"{t:0}°" : "—";
-    public string LoadText => Load is double l ? $"{l:0}%" : "—";
-    public string PowerText => Power is double p ? $"{p:0}" : "—";
+    public string TempText => Temp is double t && double.IsFinite(t) ? $"{t:0}°" : "—";
+    public string LoadText => Load is double l && double.IsFinite(l) ? $"{l:0}%" : "—";
+    public string PowerText => Power is double p && double.IsFinite(p) ? $"{p:0}" : "—";
     public bool HasMux => !string.IsNullOrWhiteSpace(Mux);
 }
 

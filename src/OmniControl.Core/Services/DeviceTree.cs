@@ -14,6 +14,7 @@ public readonly struct DeviceProperty(string set, uint id)
     public static readonly DeviceProperty Description = new(Device, 2), HardwareIds = new(Device, 3), Class = new(Device, 9),
         Manufacturer = new(Device, 13), FriendlyName = new(Device, 14);
     public static readonly DeviceProperty DriverDate = new(Driver, 2), DriverVersion = new(Driver, 3), DriverProvider = new(Driver, 9);
+    public static readonly DeviceProperty Power = new(Device, 32);
     public static readonly DeviceProperty IsConnected = new("83da6326-97a6-4088-9453-a1923f573b29", 15);
     public static readonly DeviceProperty BluetoothBattery = new("104ea319-6ee2-4701-bd47-8ddbf425bbe5", 2);
 }
@@ -55,6 +56,9 @@ public sealed class DeviceNode
 
     public DateTime? Date(DeviceProperty property)
         => Read(property) is { Length: 8 } data && BitConverter.ToInt64(data) is > 0 and var ticks ? DateTime.FromFileTimeUtc(ticks) : null;
+
+    /// <summary>In D3, the deepest sleep. CM_POWER_DATA begins with its size and the most recent state, where 4 is D3.</summary>
+    public bool IsAsleep => Read(DeviceProperty.Power) is { Length: >= 8 } data && BitConverter.ToInt32(data, 4) == 4;
 
     private byte[]? Read(DeviceProperty property)
     {

@@ -87,4 +87,12 @@ public sealed class HardwareSnapshot
 
     public List<FanChannelInfo> Fans { get; set; } = new();
     public List<SensorReading> ExtraSensors { get; set; } = new();
+
+    /// <summary>The same readings on their own: whoever still writes to the old one changes nothing here.</summary>
+    public HardwareSnapshot Copy()
+    {
+        var copy = (HardwareSnapshot)MemberwiseClone();
+        (copy.Fans, copy.ExtraSensors) = (new(Fans), new(ExtraSensors));
+        return copy;
+    }
 }

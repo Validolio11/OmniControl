@@ -36,12 +36,10 @@ public sealed class HidPeripheralRgbPlugin : ILightingPlugin
 
     public bool FlashKeyboard()
     {
-        lock (_sync)
-        {
-            if (!IsEnabled || !_keyboardFeedback || !_zones.Any(z => z.IsFalchion && z.Playing)) return false;
-            Feedback.Flash(LightingPattern.Now);
-            return true;
-        }
+        // Asked from the window, and the lock may be held by a search for devices.
+        if (!IsEnabled || !_keyboardFeedback || _activeKeyboard?.Playing != true) return false;
+        Feedback.Flash(LightingPattern.Now);
+        return true;
     }
 
     public void ConfigureFeedback(DevicePreferences options)
@@ -53,7 +51,7 @@ public sealed class HidPeripheralRgbPlugin : ILightingPlugin
         (_keyboardFeedback, _mouseFeedback) = (keyboard, mouse);
         if (!changeKeys && !changeMouse) return;
         // Only reopen an already controlled zone. A device without a saved light belongs to its owner.
-        lock (_sync)
+        _ = Task.Run(() => { lock (_sync)
         {
             foreach (var zone in _zones)
                 if ((zone.IsFalchion && changeKeys || zone.IsOmniMouse && changeMouse) && zone.HasLight &&
@@ -63,7 +61,7 @@ public sealed class HidPeripheralRgbPlugin : ILightingPlugin
                     var center = _falchion?.Center ?? default;
                     _ = Task.Run(() => zone.Apply(state, this, clock, center, refresh: true));
                 }
-        }
+        } });
     }
     private readonly System.Threading.Timer _changed;
     private HashSet<string> _paths;
@@ -93,11 +91,9 @@ public sealed class HidPeripheralRgbPlugin : ILightingPlugin
         get => _enabled;
         set
         {
-            lock (_sync)
-            {
-                _enabled = value;
-                if (!value) foreach (var zone in _zones) zone.Stop();
-            }
+            _enabled = value;
+            // Switched in the window; a device that hangs is waited for elsewhere.
+            if (!value) _ = Task.Run(() => { lock (_sync) foreach (var zone in _zones) zone.Stop(); });
         }
     }
     public string StatusMessage { get; private set; } = "Очікування пошуку";
@@ -502,12 +498,16 @@ public sealed class HidPeripheralRgbPlugin : ILightingPlugin
     {
         DeviceList.Local.Changed -= OnDevicesChanged;
         _changed.Dispose();
-        lock (_sync)
+        // The program ends even when a device does not answer.
+        Task.Run(() =>
         {
-            foreach (var zone in _zones) zone.Dispose();
-            _zones.Clear();
-            _falchion = null;
-            _activeKeyboard = null;
-        }
+            lock (_sync)
+            {
+                foreach (var zone in _zones) zone.Dispose();
+                _zones.Clear();
+                _falchion = null;
+                _activeKeyboard = null;
+            }
+        }).Wait(1500);
     }
 }

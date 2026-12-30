@@ -149,6 +149,34 @@ public class FansAndSensorsTests
         Assert.True(await Plugin(laptop).SetFanModeAsync(FanControlMode.Auto), $"{command} is blocked for ever, so the program cannot give the fans back");
     }
 
+    [Fact]
+    public void PowerLoss_TwiceInARowBlocksUntilTheUserAllowsItAgain()
+    {
+        string file = Path.Combine(Sandbox.Folder(), "guard.json");
+        BiosGuard Next() { var g = new BiosGuard(file, () => DateTime.UtcNow.AddMinutes(1)); g.Load(); return g; }
+        var first = Next(); first.Before("SetAutoFanStatus");
+        var second = Next();
+        Assert.True(second.MaySend("SetAutoFanStatus") && second.Blamed == "SetAutoFanStatus");
+        second.Before("SetAutoFanStatus");
+        var third = Next();
+        Assert.False(third.MaySend("SetAutoFanStatus"));
+        third.Forgive();
+        Assert.True(Next().MaySend("SetAutoFanStatus"));
+        // Any other command is blocked at once, as before.
+        third.Before("SetChargeStop");
+        Assert.Equal(new[] { "SetChargeStop" }, Next().Blocked);
+    }
+
+    [Theory]
+    [InlineData(20)] [InlineData(50)] [InlineData(100)]
+    public async Task FixedSpeed_IsSteadyWhileTheLaptopIsCoolAndNeverTheFixedModeOfTheController(int percent)
+    {
+        var laptop = new FakeLaptop();
+        await Plugin(laptop).SetFanModeAsync(FanControlMode.Fixed, percent);
+        Assert.All(new[] { 0, 30, 50, 65, 70 }, t => Assert.InRange(laptop.At(t), percent - 0.5, percent + 0.5));
+        Assert.True(laptop.At(90) == 100 && laptop.IsStep && !laptop.IsFixed);
+    }
+
     // ===== Quick switching =====
 
     [Fact]

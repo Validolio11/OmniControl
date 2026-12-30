@@ -10,7 +10,7 @@
     <AssemblyName>OmniControl</AssemblyName>
     <RootNamespace>OmniControl.App</RootNamespace>
     <StartupObject>OmniControl.App.Program</StartupObject>
-    <Version>1.32.1</Version>
+    <Version>1.33.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <TieredPGO>false</TieredPGO>
@@ -33,4 +33,10 @@
     <ProjectReference Include="..\OmniControl.Plugins.Rgb\OmniControl.Plugins.Rgb.csproj" />
     <ProjectReference Include="..\OmniControl.Plugins.Drivers\OmniControl.Plugins.Drivers.csproj" />
   </ItemGroup>
+  <!-- A library for Linux that comes with the sensors. It would be unpacked into the temporary folder at every start, where any program may replace it. -->
+  <Target Name="LeaveOutUnusedLibraries" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="$([System.String]::Copy('%(Filename)').Contains('MonoPosixHelper'))" />
+    </ItemGroup>
+  </Target>
 </Project>

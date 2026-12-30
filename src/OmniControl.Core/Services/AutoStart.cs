@@ -9,6 +9,7 @@ namespace OmniControl.Core.Services;
 /// Starts the program with Windows through the task scheduler, because only a task may start with administrator rights and no question.
 /// The usual settings of a task are wrong for a program that stays: Windows ends it when the charger is unplugged and after three
 /// days, and does not start it on battery at all. So they are written out, and an older task is put right.
+/// A file that starts with such rights must not lie where any program may replace it, so it is copied to Program Files first.
 /// </summary>
 public static class AutoStart
 {
@@ -27,7 +28,10 @@ public static class AutoStart
     {
         if (Environment.ProcessPath is not { } exe || !ElevationHelper.IsAdministrator()) return false;
         var (code, xml, _) = Run($"/Query /TN \"{TaskName}\" /XML");
-        return code == 0 && NeedsRepair(xml, exe) && Create(exe).Success;
+        if (code != 0) return false;
+        if (IsOurs(xml, exe)) return (NeedsRepair(xml, exe) || !IsProtected(exe) && IsWhole(exe)) && Create(exe).Success;
+        // The task starts the copy in Program Files, and a newer version has just been opened from elsewhere.
+        return !IsProtected(exe) && IsWhole(exe) && IsOurs(xml, HomeOf(exe, Home)) && IsNewer(exe, HomeOf(exe, Home)) && Settle(exe, Home) != null;
     }
 
     /// <summary>What the file does not say is on by default.</summary>
@@ -36,9 +40,52 @@ public static class AutoStart
         XElement task;
         try { task = XElement.Parse(xml.Trim().TrimStart('\uFEFF')); } catch (System.Xml.XmlException) { return false; }
         // A task that starts another copy belongs to that copy.
-        if (task.Descendants(Ns + "Command").FirstOrDefault()?.Value.Trim().Trim('"') is not { } command || !command.Equals(exe, StringComparison.OrdinalIgnoreCase)) return false;
+        if (!IsOurs(xml, exe)) return false;
         string? Setting(string name) => task.Element(Ns + "Settings")?.Element(Ns + name)?.Value.Trim();
         return Setting("DisallowStartIfOnBatteries") != "false" || Setting("StopIfGoingOnBatteries") != "false" || Setting("ExecutionTimeLimit") != "PT0S";
+    }
+
+    private static bool IsOurs(string xml, string exe)
+    {
+        try { return XElement.Parse(xml.Trim().TrimStart('\uFEFF')).Descendants(Ns + "Command").FirstOrDefault()?.Value.Trim().Trim('"').Equals(exe, StringComparison.OrdinalIgnoreCase) == true; }
+        catch (System.Xml.XmlException) { return false; }
+    }
+
+    // ===== Where the file may lie =====
+
+    private static string Home => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "OmniControl");
+    private static string HomeOf(string exe, string home) => Path.Combine(home, Path.GetFileName(exe));
+
+    /// <summary>Only administrators can write there.</summary>
+    public static bool IsProtected(string exe)
+        => new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.Windows }
+            .Select(Environment.GetFolderPath).Any(root => root.Length > 0 && Path.GetFullPath(exe).StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>One file that works alone. A build with its libraries beside it is left where it is.</summary>
+    internal static bool IsWhole(string exe) => !File.Exists(Path.ChangeExtension(exe, ".dll"));
+
+    private static bool IsNewer(string exe, string than)
+    {
+        static Version Of(string file) => FileVersionInfo.GetVersionInfo(file) is var v ? new(v.FileMajorPart, v.FileMinorPart, v.FileBuildPart, v.FilePrivatePart) : new();
+        try { return !File.Exists(than) || Of(exe) > Of(than); } catch (IOException) { return false; }
+    }
+
+    /// <summary>Copies the program there and returns its new place; null when that is not possible.</summary>
+    internal static string? Settle(string exe, string home)
+    {
+        string target = HomeOf(exe, home), draft = target + ".new";
+        try
+        {
+            Directory.CreateDirectory(home);
+            File.Copy(exe, draft, overwrite: true);
+            File.Move(draft, target, overwrite: true);
+            return target;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            try { File.Delete(draft); } catch (Exception late) when (late is IOException or UnauthorizedAccessException) { }
+            return null;
+        }
     }
 
     public static string Describe(string exe, string user) => $"""
@@ -60,6 +107,11 @@ public static class AutoStart
 
     private static (bool Success, string Error) Create(string exe)
     {
+        if (!IsProtected(exe) && IsWhole(exe))
+        {
+            if (Settle(exe, Home) is not { } safe) return (false, "Не вдалося скопіювати програму в Program Files.");
+            exe = safe;
+        }
         string file = Path.Combine(Path.GetTempPath(), $"OmniControl-{Guid.NewGuid():N}.xml");
         try
         {

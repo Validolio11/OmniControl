@@ -41,6 +41,25 @@ public class StayingAliveTests
         Assert.Equal((Exe, "--minimized", "HighestAvailable"), (Value("Command"), Value("Arguments"), Value("RunLevel")));
     }
 
+    [Fact]
+    public void AutoStart_AFileThatAnyoneMayReplaceIsMovedFirst()
+    {
+        Assert.False(AutoStart.IsProtected(Exe));
+        Assert.True(AutoStart.IsProtected(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "OmniControl", "OmniControl.exe")));
+        Assert.False(AutoStart.IsProtected(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) + "X\\OmniControl.exe"));
+        string from = Reliability.Sandbox.Folder(), home = Path.Combine(Reliability.Sandbox.Folder(), "OmniControl"), exe = Path.Combine(from, "OmniControl.exe");
+        File.WriteAllText(exe, "one");
+        Assert.Equal(Path.Combine(home, "OmniControl.exe"), AutoStart.Settle(exe, home));
+        File.WriteAllText(exe, "two");
+        Assert.Equal("two", File.ReadAllText(AutoStart.Settle(exe, home)!));
+        Assert.Single(Directory.GetFiles(home));
+        // The copy that runs cannot be replaced, and it stays whole.
+        using (new FileStream(Path.Combine(home, "OmniControl.exe"), FileMode.Open, FileAccess.Read, FileShare.Read)) Assert.Null(AutoStart.Settle(exe, home));
+        Assert.Single(Directory.GetFiles(home));
+        File.WriteAllText(Path.Combine(from, "OmniControl.dll"), "");
+        Assert.False(AutoStart.IsWhole(exe));
+    }
+
     private sealed class Module : IHardwarePlugin
     {
         public int Starts;

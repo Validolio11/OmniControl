@@ -37,6 +37,15 @@ public sealed class GigabyteLaptopPlugin : ISensorProviderPlugin, IFanAndPowerPl
 
     /// <summary>The BIOS command that switched the computer off last time, if there was one.</summary>
     public string? BlamedCommand => _wmi.Guard.Blamed;
+    /// <summary>Commands that are not sent any more, until the user allows them again.</summary>
+    public IReadOnlyList<string> BlockedCommands => _wmi.Guard.Blocked;
+    public void AllowCommands() => _wmi.Guard.Forgive();
+
+    /// <summary>The program of the maker writes to the same controller. Two of them undo each other.</summary>
+    public static bool IsRivalRunning
+    {
+        get { var found = System.Diagnostics.Process.GetProcessesByName("GCC"); foreach (var p in found) p.Dispose(); return found.Length > 0; }
+    }
 
     public int Priority => 100;
     public bool SupportsBatteryLimit => true;
@@ -218,14 +227,8 @@ public sealed class GigabyteLaptopPlugin : ISensorProviderPlugin, IFanAndPowerPl
         bool hasQuiet = await _wmi.GetScalarAsync("GetSmartCool", cancellationToken) != null;
         if (mode == FanControlMode.Silent && !hasQuiet) return await CurveAsync(FanTable.Quiet, cancellationToken);
 
-        if (mode == FanControlMode.Fixed)
-        {
-            // The speed goes first: the mode must not start with whatever was left from the last time.
-            byte speed = Speed(Math.Max(fixedDutyPercent, LowestFixedPercent));
-            if (!await Send("SetFixedFanSpeed", speed)) return false;
-            await Send("SetGPUFanDuty", speed);
-            return await Send("SetAutoFanStatus", 0) && await Send("SetStepFanStatus", 1) && await Send("SetFixedFanStatus", 1);
-        }
+        // A steady speed is a curve as well, so the laptop raises it by itself when it gets hot.
+        if (mode == FanControlMode.Fixed) return await CurveAsync(FanTable.Steady(fixedDutyPercent), cancellationToken);
 
         bool ok = await Send("SetFixedFanStatus", 0)
             && await Send("SetStepFanStatus", (byte)(mode == FanControlMode.CustomCurve ? 1 : 0))
@@ -412,10 +415,9 @@ public sealed class GigabyteLaptopPlugin : ISensorProviderPlugin, IFanAndPowerPl
     /// <summary>The controller counts fan speed from 0 to 229; more than that means zero to it.</summary>
     private const double FullSpeed = 229;
     /// <summary>A fixed speed below this could leave a hot laptop without cooling.</summary>
-    public const int LowestFixedPercent = 20;
+    public const int LowestFixedPercent = FanTable.Lowest;
 
     public static int Percent(int raw) => (int)Math.Clamp(Math.Round(raw * 100 / FullSpeed), 0, 100);
-    private static byte Speed(int percent) => (byte)Math.Round(Math.Clamp(percent, 0, 100) * FullSpeed / 100);
 
     /// <summary>AORUS sends the high byte of the speed first. Two other families do not.</summary>
     public static int Rpm(int raw, bool isLowByteFirst) => isLowByteFirst ? raw : ((raw & 0xFF) << 8) | ((raw >> 8) & 0xFF);

@@ -14,7 +14,9 @@ namespace OmniControl.Plugins.HardwareGeneric;
 /// </summary>
 public sealed class GenericHardwarePlugin : ISensorProviderPlugin, IFanAndPowerPlugin
 {
-    private readonly Lazy<Computer?> _sensors;
+    private readonly object _open = new();
+    private Computer? _computer;
+    private bool _isOpen;
     private ProcessorPower? _processorPower;
     private string _cachedSystemModel = "Windows PC";
     private string _cachedCpuName = "Unknown CPU";
@@ -44,8 +46,6 @@ public sealed class GenericHardwarePlugin : ISensorProviderPlugin, IFanAndPowerP
     public bool SupportsBatteryLimit => false;
     public bool SupportsFanCurve => false;
     public bool SupportsLaptopToggles => false;
-
-    public GenericHardwarePlugin() => _sensors = new(OpenSensors);
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
@@ -84,6 +84,30 @@ public sealed class GenericHardwarePlugin : ISensorProviderPlugin, IFanAndPowerP
         }
     }
 
+    /// <summary>Nobody looks any more. Closed sensors hold neither memory nor the graphics card awake.</summary>
+    public void Rest()
+    {
+        lock (_open)
+        {
+            try { _computer?.Close(); } catch { }
+            (_computer, _isOpen) = (null, false);
+        }
+    }
+
+    private DeviceNode? _nvidia;
+    private bool _isNvidiaSought;
+
+    /// <summary>The last power state Windows knows of; asking for it does not wake the card.</summary>
+    private bool IsNvidiaAsleep()
+    {
+        if (!_isNvidiaSought)
+        {
+            _nvidia = DeviceNode.Present().FirstOrDefault(n => n.Id.StartsWith(@"PCI\VEN_10DE", StringComparison.OrdinalIgnoreCase) && n.Text(DeviceProperty.Class) == "Display");
+            _isNvidiaSought = true;
+        }
+        return _nvidia?.IsAsleep == true;
+    }
+
     /// <summary>From the registry and the device tree: the same over WMI takes seconds.</summary>
     private void ReadStaticSystemInfo()
     {
@@ -117,10 +141,15 @@ public sealed class GenericHardwarePlugin : ISensorProviderPlugin, IFanAndPowerP
             snapshot.GpuName = _cachedGpuName;
             snapshot.MemoryTotalGb = _cachedTotalRamGb;
 
-            if (_sensors.Value is { } computer)
+            // Closed only between two readings, never in the middle of one.
+            lock (_open)
             {
-                foreach (var hardware in computer.Hardware)
+                if (!_isOpen) (_computer, _isOpen) = (OpenSensors(), true);
+                bool sleeps = IsNvidiaAsleep();
+                foreach (var hardware in _computer?.Hardware ?? Array.Empty<IHardware>())
                 {
+                    // A question would wake the card, and it would never sleep while the window is open.
+                    if (sleeps && hardware.HardwareType == HardwareType.GpuNvidia) continue;
                     try
                     {
                         hardware.Update();
@@ -190,6 +219,18 @@ public sealed class GenericHardwarePlugin : ISensorProviderPlugin, IFanAndPowerP
         }, cancellationToken);
     }
 
+    /// <summary>
+    /// Sensors without a driver stay at zero, and broken ones tell NaN, 255 or less than nothing. None of that is a reading,
+    /// and no number is better than a wrong one.
+    /// </summary>
+    private static bool IsReal(ISensor sensor) => sensor.Value is float v && float.IsFinite(v) && sensor.SensorType switch
+    {
+        SensorType.Temperature => v is > 0 and < 130,
+        SensorType.Power => v is > 0 and < 2000,
+        SensorType.Load or SensorType.Level => v is >= 0 and <= 100,
+        _ => v >= 0
+    };
+
     private void ProcessHardwareNode(IHardware hardware, HardwareSnapshot snapshot)
     {
         switch (hardware.HardwareType)
@@ -197,21 +238,19 @@ public sealed class GenericHardwarePlugin : ISensorProviderPlugin, IFanAndPowerP
             case HardwareType.Cpu:
                 foreach (var s in hardware.Sensors)
                 {
-                    if (!s.Value.HasValue) continue;
-                    // Without a driver these exist but stay at zero, which is no reading at all.
-                    if (s.SensorType is SensorType.Temperature or SensorType.Power && s.Value.Value <= 0) continue;
+                    if (!IsReal(s)) continue;
                     if (s.SensorType == SensorType.Temperature &&
                         (s.Name.Contains("Package", StringComparison.OrdinalIgnoreCase) || s.Name.Contains("Core Average", StringComparison.OrdinalIgnoreCase)))
                     {
-                        snapshot.CpuTempC ??= Math.Round(s.Value.Value, 1);
+                        snapshot.CpuTempC ??= Math.Round(s.Value!.Value, 1);
                     }
                     else if (s.SensorType == SensorType.Load && s.Name.Contains("Total", StringComparison.OrdinalIgnoreCase))
                     {
-                        snapshot.CpuLoadPercent = Math.Round(s.Value.Value, 1);
+                        snapshot.CpuLoadPercent = Math.Round(s.Value!.Value, 1);
                     }
                     else if (s.SensorType == SensorType.Power && s.Name.Contains("Package", StringComparison.OrdinalIgnoreCase))
                     {
-                        snapshot.CpuPowerWatts = Math.Round(s.Value.Value, 1);
+                        snapshot.CpuPowerWatts = Math.Round(s.Value!.Value, 1);
                     }
                 }
                 break;
@@ -222,25 +261,25 @@ public sealed class GenericHardwarePlugin : ISensorProviderPlugin, IFanAndPowerP
                 bool isDiscrete = hardware.HardwareType is HardwareType.GpuNvidia or HardwareType.GpuAmd;
                 foreach (var s in hardware.Sensors)
                 {
-                    if (!s.Value.HasValue) continue;
+                    if (!IsReal(s)) continue;
                     if (s.SensorType == SensorType.Temperature && s.Name.Contains("Core", StringComparison.OrdinalIgnoreCase))
                     {
                         if (isDiscrete || !snapshot.GpuTempC.HasValue)
-                            snapshot.GpuTempC = Math.Round(s.Value.Value, 1);
+                            snapshot.GpuTempC = Math.Round(s.Value!.Value, 1);
                     }
                     else if (s.SensorType == SensorType.Load && s.Name.Contains("Core", StringComparison.OrdinalIgnoreCase))
                     {
                         if (isDiscrete || !snapshot.GpuLoadPercent.HasValue)
-                            snapshot.GpuLoadPercent = Math.Round(s.Value.Value, 1);
+                            snapshot.GpuLoadPercent = Math.Round(s.Value!.Value, 1);
                     }
                     else if (s.SensorType == SensorType.Power && s.Name.Contains("Package", StringComparison.OrdinalIgnoreCase))
                     {
                         if (isDiscrete || !snapshot.GpuPowerWatts.HasValue)
-                            snapshot.GpuPowerWatts = Math.Round(s.Value.Value, 1);
+                            snapshot.GpuPowerWatts = Math.Round(s.Value!.Value, 1);
                     }
-                    else if (s.SensorType == SensorType.Fan && s.Value.Value > 0)
+                    else if (s.SensorType == SensorType.Fan && s.Value!.Value > 0)
                     {
-                        AddOrUpdateFan(snapshot, $"lhm_{hardware.Identifier}_{s.Name}", $"{hardware.Name} {s.Name}", (int)s.Value.Value, 0);
+                        AddOrUpdateFan(snapshot, $"lhm_{hardware.Identifier}_{s.Name}", $"{hardware.Name} {s.Name}", (int)s.Value!.Value, 0);
                     }
                 }
                 break;
@@ -252,11 +291,11 @@ public sealed class GenericHardwarePlugin : ISensorProviderPlugin, IFanAndPowerP
             case HardwareType.Memory:
                 foreach (var s in hardware.Sensors)
                 {
-                    if (!s.Value.HasValue) continue;
+                    if (!IsReal(s)) continue;
                     if (s.SensorType == SensorType.Data && s.Name.Equals("Memory Used", StringComparison.OrdinalIgnoreCase))
-                        snapshot.MemoryUsedGb = Math.Round(s.Value.Value, 1);
+                        snapshot.MemoryUsedGb = Math.Round(s.Value!.Value, 1);
                     else if (s.SensorType == SensorType.Data && s.Name.Equals("Memory Available", StringComparison.OrdinalIgnoreCase) && snapshot.MemoryUsedGb.HasValue)
-                        snapshot.MemoryTotalGb = Math.Round(snapshot.MemoryUsedGb.Value + s.Value.Value, 1);
+                        snapshot.MemoryTotalGb = Math.Round(snapshot.MemoryUsedGb.Value + s.Value!.Value, 1);
                 }
                 break;
 
@@ -265,10 +304,10 @@ public sealed class GenericHardwarePlugin : ISensorProviderPlugin, IFanAndPowerP
             case HardwareType.Cooler:
                 foreach (var s in hardware.Sensors)
                 {
-                    if (!s.Value.HasValue) continue;
-                    if (s.SensorType == SensorType.Fan && s.Value.Value > 0)
+                    if (!IsReal(s)) continue;
+                    if (s.SensorType == SensorType.Fan && s.Value!.Value > 0)
                     {
-                        AddOrUpdateFan(snapshot, $"lhm_{s.Identifier}", s.Name, (int)s.Value.Value, 0);
+                        AddOrUpdateFan(snapshot, $"lhm_{s.Identifier}", s.Name, (int)s.Value!.Value, 0);
                     }
                 }
                 break;
@@ -276,11 +315,11 @@ public sealed class GenericHardwarePlugin : ISensorProviderPlugin, IFanAndPowerP
             case HardwareType.Battery:
                 foreach (var s in hardware.Sensors)
                 {
-                    if (!s.Value.HasValue) continue;
+                    if (!IsReal(s)) continue;
                     if (s.SensorType == SensorType.Level && s.Name.Contains("Charge", StringComparison.OrdinalIgnoreCase))
-                        snapshot.BatteryPercent ??= (int)Math.Round(s.Value.Value);
+                        snapshot.BatteryPercent ??= (int)Math.Round(s.Value!.Value);
                     else if (s.SensorType == SensorType.Level && s.Name.Contains("Degradation", StringComparison.OrdinalIgnoreCase))
-                        snapshot.BatteryHealthPercent ??= Math.Clamp(100 - (int)Math.Round(s.Value.Value), 0, 100);
+                        snapshot.BatteryHealthPercent ??= Math.Clamp(100 - (int)Math.Round(s.Value!.Value), 0, 100);
                 }
                 break;
         }
@@ -341,7 +380,7 @@ public sealed class GenericHardwarePlugin : ISensorProviderPlugin, IFanAndPowerP
 
     public void Dispose()
     {
-        try { if (_sensors.IsValueCreated) _sensors.Value?.Close(); } catch { }
+        Rest();
         _processorPower?.Dispose();
     }
 }

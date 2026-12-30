@@ -199,7 +199,7 @@
                     </DockPanel.Style>
                     <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Tag="{StaticResource ICheck}" Content="Застосувати" Command="{Binding ApplyFans}" />
                     <TextBlock DockPanel.Dock="Right" Width="70" TextAlignment="Center" VerticalAlignment="Center" FontSize="20" FontWeight="SemiBold" Text="{Binding FixedFanDuty, StringFormat={}{0}%}" />
-                    <Slider Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" Value="{Binding FixedFanDuty}" AutomationProperties.Name="Швидкість вентиляторів" />
+                    <Slider Minimum="20" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" Value="{Binding FixedFanDuty}" ToolTip="До 70° оберти сталі. Далі ноутбук сам додає їх, і на 90° вони повні." AutomationProperties.Name="Швидкість вентиляторів" />
                 </DockPanel>
                 <Button Canvas.Left="400" Canvas.Top="446" Width="160" Tag="{StaticResource ICheck}" Content="Застосувати" Command="{Binding ApplyFans}">
                     <Button.Style>
@@ -933,6 +933,8 @@
                         </UniformGrid>
                         <TextBlock Text="Частота датчиків" VerticalAlignment="Center" />
                     </DockPanel>
+                    <Button HorizontalAlignment="Left" Margin="12,14,0,0" Tag="{StaticResource IWarn}" Content="Дозволити команди ноутбука" Command="{Binding AllowCommands}" ToolTip="{Binding BlockedCommandsText}"
+                            Visibility="{Binding HasBlockedCommands, Converter={StaticResource ShowIf}}" />
                 </StackPanel>
                 <Path Grid.Column="1" Data="M60 0L0 170" Stretch="Fill" Width="70" Style="{StaticResource Leader}" />
                 <ItemsControl Grid.Column="2" ItemsSource="{Binding Modules}" Focusable="False" VerticalAlignment="Center">

@@ -66,6 +66,7 @@ public sealed class WindowsDriverUpdatePlugin : IDriverUpdatePlugin
         IProgress<string>? progress = null,
         CancellationToken cancellationToken = default)
     {
+        // Windows cannot be interrupted while it searches, so whoever has waited enough goes on without it.
         return await Task.Run<IReadOnlyList<AvailableUpdateInfo>>(() =>
         {
             var found = new List<AvailableUpdateInfo>();
@@ -118,13 +119,13 @@ public sealed class WindowsDriverUpdatePlugin : IDriverUpdatePlugin
                     ? "Усі драйвери Windows Update актуальні."
                     : $"Знайдено оновлень драйверів: {found.Count}");
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 throw new InvalidOperationException($"Windows Update не відповідає: {ex.Message}", ex);
             }
 
             return found;
-        }, cancellationToken);
+        }, cancellationToken).WaitAsync(cancellationToken);
     }
 
     public Task<IReadOnlyList<AvailableUpdateInfo>> CheckGraphicsDriverAsync(CancellationToken cancellationToken = default) => NvidiaDriver.CheckAsync(cancellationToken);
@@ -192,8 +193,15 @@ public sealed class WindowsDriverUpdatePlugin : IDriverUpdatePlugin
                 using var proc = Process.Start(psi);
                 if (proc == null) return list;
 
-                var output = proc.StandardOutput.ReadToEnd();
-                proc.WaitForExit(15000);
+                // It may wait for a source for ever; the errors are read as well, or a full pipe would stop it.
+                var (text, _) = (proc.StandardOutput.ReadToEndAsync(cancellationToken), proc.StandardError.ReadToEndAsync(cancellationToken));
+                string output;
+                try { output = text.WaitAsync(TimeSpan.FromSeconds(90), cancellationToken).GetAwaiter().GetResult(); }
+                catch (Exception ex) when (ex is System.TimeoutException or OperationCanceledException)
+                {
+                    try { proc.Kill(entireProcessTree: true); } catch (Exception gone) when (gone is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+                    throw;
+                }
 
                 var lines = output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
                 bool headerPassed = false;
@@ -227,7 +235,7 @@ public sealed class WindowsDriverUpdatePlugin : IDriverUpdatePlugin
                     }
                 }
             }
-            catch { }
+            catch (Exception ex) when (ex is not (System.TimeoutException or OperationCanceledException)) { }
 
             return list;
         }, cancellationToken);

@@ -14,6 +14,7 @@ public sealed partial class MainViewModel
     public ICommand PickLimit { get; private set; } = null!;
     public ICommand ToggleFeature { get; private set; } = null!;
     public ICommand ToggleZone { get; private set; } = null!;
+    public ICommand AllowCommands { get; private set; } = null!;
     public ICommand ToggleLights { get; private set; } = null!;
     public ICommand ApplyLight { get; private set; } = null!;
     public ICommand RefreshLight { get; private set; } = null!;
@@ -46,6 +47,12 @@ public sealed partial class MainViewModel
         }));
 
         ToggleZone = Run(ToggleZoneAsync);
+        AllowCommands = Do(_ =>
+        {
+            _gigabytePlugin.AllowCommands();
+            OnPropertyChanged(nameof(HasBlockedCommands));
+            StatusToast = "Команди ноутбука знову дозволено";
+        });
         ToggleLights = Do(_ => IsLightOn = !IsLightOn);
         ApplyLight = Run(_ => SyncAllRgbAsync());
         RefreshLight = Run(_ => RefreshRgbZonesAsync(showToast: true));

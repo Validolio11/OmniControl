@@ -17,11 +17,22 @@ public sealed class BiosGuard(string file, Func<DateTime>? bootTime = null)
         "SetFixedFanSpeed", "SetFixedFanStatus", "SetGPUFanDuty", "SetKeyBoardBackLight", "SetLightBar", "SetRGBLed", "SetSmartCool", "SetStepFanStatus"
     };
 
-    private sealed record Note(string? Pending, DateTime SentAt, List<string> Blocked);
+    /// <summary>
+    /// These give the fans back to the laptop. Power may be lost during them by chance, by an empty battery or a held button, and
+    /// without them a wrong fan rule could never be undone. So one of them is blocked only when it happens twice.
+    /// </summary>
+    private static readonly HashSet<string> WayBack = new() { "SetAutoFanStatus", "SetFixedFanStatus", "SetStepFanStatus" };
+
+    private sealed record Note(string? Pending, DateTime SentAt, List<string> Blocked, List<string>? Suspected = null);
 
     private readonly Func<DateTime> _bootTime = bootTime ?? (() => DateTime.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64));
     private readonly object _sync = new();
     private Note _note = new(null, default, new());
+
+    public IReadOnlyList<string> Blocked { get { lock (_sync) return _note.Blocked.ToArray(); } }
+
+    /// <summary>The user wants to try them once more.</summary>
+    public void Forgive() { lock (_sync) Write(_note with { Blocked = new(), Suspected = new() }); }
 
     /// <summary>The command that was running when the computer went off, found at this start.</summary>
     public string? Blamed { get; private set; }
@@ -37,7 +48,9 @@ public sealed class BiosGuard(string file, Func<DateTime>? bootTime = null)
             if (_bootTime() > _note.SentAt)
             {
                 Blamed = last;
-                if (!_note.Blocked.Contains(last)) _note.Blocked.Add(last);
+                var suspected = _note.Suspected ?? new();
+                if (WayBack.Contains(last) && !suspected.Contains(last)) _note = _note with { Suspected = new(suspected) { last } };
+                else if (!_note.Blocked.Contains(last)) _note.Blocked.Add(last);
             }
             Write(_note with { Pending = null });
         }

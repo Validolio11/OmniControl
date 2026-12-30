@@ -45,12 +45,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             if (!_isReady) return;
             StartPollingTimer();
             if (value) _ = PollHardwareAsync(full: true);
-            else GiveMemoryBack();
+            else _ = Task.Run(() => { _genericPlugin.Rest(); GiveMemoryBack(); });
         }
     }
 
     /// <summary>In the tray the program only waits, so it keeps no more than it needs.</summary>
     private static void GiveMemoryBack() => Task.Run(() => GC.Collect(2, GCCollectionMode.Aggressive, true, true));
+
+    /// <summary>A command after which the computer went off is not sent any more until the user allows it.</summary>
+    public bool HasBlockedCommands => _gigabytePlugin.BlockedCommands.Count > 0;
+    public string BlockedCommandsText => $"Під час цих команд комп’ютер раптово вимикався: {string.Join(", ", _gigabytePlugin.BlockedCommands)}. Дозвольте їх, якщо причиною була батарея або кнопка живлення.";
 
     // Status & Elevation
     public bool IsAdministrator => ElevationHelper.IsAdministrator();
@@ -295,7 +299,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         _isReady = true;
         StartAccessories();
         if (_gigabytePlugin.BlamedCommand is { } command)
-            Notice?.Invoke("Команду вимкнено", $"Під час «{command}» комп’ютер раптово вимкнувся. Програма більше не надсилатиме цю команду.", "settings");
+            Notice?.Invoke("Команду вимкнено", $"Під час «{command}» комп’ютер раптово вимкнувся. Якщо це повториться або команда вже вимкнена, дозволити її знову можна в налаштуваннях.", "settings");
         await WatchPowerAsync();
         await _powerGate.WaitAsync();
         try { await RestoreFansAsync(); }
@@ -424,6 +428,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         if (turn != _profileTurn) return;
 
         StatusToast = !plan && !fans ? "Потрібні права адміністратора для зміни профілю"
+            : fans && GigabyteLaptopPlugin.IsRivalRunning ? $"«{MapProfileName(profile)}» увімкнено, але Gigabyte Control Center теж керує вентиляторами"
             : fans || !IsAdministrator ? $"Профіль «{MapProfileName(profile)}» увімкнено"
             : $"«{MapProfileName(profile)}» увімкнено, але вентилятори не відповіли";
         await PollHardwareAsync(full: true);
@@ -821,18 +826,22 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         ShowUpdates(Array.Empty<AvailableUpdateInfo>(), fromStart: true);
         var problems = new List<string>();
 
+        using var search = StartSearch(TimeSpan.FromMinutes(5));
+
         // Both sources are asked at once, and each shows its finds as soon as it answers.
-        async Task Ask(string source, Task<IReadOnlyList<AvailableUpdateInfo>> question)
+        async Task Ask(string source, Func<CancellationToken, Task<IReadOnlyList<AvailableUpdateInfo>>> question)
         {
-            try { ShowUpdates(await question); }
-            catch (Exception ex) when (ex is InvalidOperationException or System.Net.Http.HttpRequestException or OperationCanceledException or System.Text.Json.JsonException or System.Xml.XmlException)
+            try { ShowUpdates(await question(search.Token)); }
+            // However one source fails, the other one still has its say.
+            catch (Exception)
             {
                 problems.Add(source);
             }
         }
         try
         {
-            await Task.WhenAll(Ask("NVIDIA", _driverPlugin.CheckGraphicsDriverAsync()), Ask("Windows Update", _driverPlugin.CheckWindowsUpdatesAsync()));
+            await Task.WhenAll(Ask("NVIDIA", _driverPlugin.CheckGraphicsDriverAsync), Ask("Windows Update", stop => _driverPlugin.CheckWindowsUpdatesAsync(cancellationToken: stop)));
+            if (_isDisposed) return;
             DriverScanStatus = problems.Count > 0 ? $"Немає відповіді: {string.Join(", ", problems)}"
                 : AvailableUpdates.Count == 0 ? $"Нових драйверів немає. Перевірено о {DateTime.Now:HH:mm}"
                 : $"Нових драйверів: {AvailableUpdates.Count}";
@@ -842,6 +851,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             IsDriverBusy = false;
         }
     }
+
+    private CancellationTokenSource? _search;
+
+    /// <summary>One search at a time. It ends with the program and after a reasonable while.</summary>
+    private CancellationTokenSource StartSearch(TimeSpan limit) => _search = new CancellationTokenSource(limit);
 
     private CancellationTokenSource? _installing;
     public bool IsInstalling => _installing != null;
@@ -895,10 +909,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         DriverScanStatus = "Пошук оновлень програм…";
         try
         {
-            var upgrades = await _driverPlugin.CheckWingetUpgradesAsync();
+            using var search = StartSearch(TimeSpan.FromMinutes(2));
+            var upgrades = await _driverPlugin.CheckWingetUpgradesAsync(search.Token);
             ShowUpdates(upgrades, fromStart: true);
             DriverScanStatus = upgrades.Count == 0 ? "Оновлень програм немає" : $"Оновлень програм: {upgrades.Count}";
         }
+        catch (Exception ex) when (ex is TimeoutException or OperationCanceledException) { DriverScanStatus = "winget не відповідає"; }
         finally
         {
             IsDriverBusy = false;
@@ -945,6 +961,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         _isDisposed = true;
         StopAccessories();
         _installing?.Cancel();
+        try { _search?.Cancel(); } catch (ObjectDisposedException) { }
         StopWatchingPower();
         _hidRgbPlugin.ZonesChanged -= OnLightsChanged;
         _pollTimer?.Stop();
@@ -962,13 +979,14 @@ public sealed class FanPoint(int temperature, int duty) : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
     public int Temperature { get; } = Math.Clamp(temperature, 30, 100);
-    private int _duty = Math.Clamp(duty, 0, 100);
+    // The laptop is never left without air, so lower than this nothing can be drawn.
+    private int _duty = Math.Clamp(duty, FanTable.Lowest, 100);
     public int Duty
     {
         get => _duty;
         set
         {
-            int next = Math.Clamp(value, 0, 100);
+            int next = Math.Clamp(value, FanTable.Lowest, 100);
             if (next == _duty) return;
             _duty = next;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Duty)));
