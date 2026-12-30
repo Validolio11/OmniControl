@@ -6,12 +6,15 @@ using OmniControl.Core.Models;
 namespace OmniControl.Plugins.HardwareGeneric;
 
 /// <summary>
-/// The Windows side of a long battery life: a calm panel, no processor boost and the energy saver of Windows.
+/// The Windows side of a long battery life: no processor boost and the energy saver of Windows.
+/// The panel keeps its rate here: at 60 Hz the one of an AORUS 16X, driven by the NVIDIA card, flickered whenever something was drawn.
+/// On the built-in card it does not, so the battery mode of the graphics sets it (MainViewModel.Graphics).
 /// The power plan is changed only in its battery half, so the charger always brings full speed.
 /// </summary>
 public static class LongBattery
 {
-    public const int CalmHertz = 60;
+    /// <summary>What versions up to 1.34.0 set without the charger. Still known, so that it can be taken back.</summary>
+    private const int CalmHertz = 60;
     private static readonly Guid MostEfficient = new("961cc777-2547-4f9d-8174-7d86181b8a7a");
     private static readonly Guid Processor = new("54533251-82be-4824-96c1-47b60b740d00"), BoostMode = new("be337238-0d82-4146-a960-4f3749d470c7");
     private static readonly Guid Saver = new("de830923-a562-41af-a086-e3a2c6bad2da"), SaverThreshold = new("e69653ca-cf7f-4f05-aa73-cb833fa90ad4");
@@ -19,8 +22,8 @@ public static class LongBattery
     public static BeforeBattery Enter(BeforeBattery? kept = null)
     {
         // After a crash the values of now are already the saving ones.
-        var before = kept ?? new BeforeBattery(Hertz(), Overlay(), Read(Processor, BoostMode), Read(Saver, SaverThreshold));
-        if (before.Hertz > CalmHertz) SetHertz(CalmHertz);
+        if (kept != null) GiveHertzBack(kept);
+        var before = kept is null ? new BeforeBattery(null, Overlay(), Read(Processor, BoostMode), Read(Saver, SaverThreshold)) : kept with { Hertz = null };
         if (before.Boost != null) Write(Processor, BoostMode, 0);
         if (before.SaverFrom != null) Write(Saver, SaverThreshold, 100);
         Commit();
@@ -34,7 +37,12 @@ public static class LongBattery
         if (before.SaverFrom is { } from) Write(Saver, SaverThreshold, from);
         Commit();
         if (before.Overlay is { } overlay) SetOverlay(overlay);
-        // A rate chosen by the user in the meantime stays.
+        GiveHertzBack(before);
+    }
+
+    /// <summary>A rate chosen by the user in the meantime stays.</summary>
+    private static void GiveHertzBack(BeforeBattery before)
+    {
         if (before.Hertz is { } hertz && Hertz() == CalmHertz) SetHertz(hertz);
     }
 
@@ -43,6 +51,18 @@ public static class LongBattery
     /// Null when there is no panel to ask about. This does not wake the card.
     /// </summary>
     public static bool? IsPanelOnNvidia() => Panel() is { } p && Info(p.TargetAdapter, 0, 4, 276) is { } name ? IsNvidia(Text(name)) : null;
+
+    /// <summary>Any picture, also on a monitor. Null when it cannot be told.</summary>
+    public static bool? IsAnyScreenOnNvidia()
+    {
+        if (ExternalMonitor.Read() is not var (paths, _) || paths.Length == 0) return null;
+        for (int at = 0; at + ExternalMonitor.PathSize <= paths.Length; at += ExternalMonitor.PathSize)
+        {
+            if (Info(paths[(at + 20)..(at + 28)], 0, 4, 276) is not { } name) return null;
+            if (IsNvidia(Text(name))) return true;
+        }
+        return false;
+    }
 
     public static bool IsNvidia(string adapterPath) => adapterPath.Contains("VEN_10DE", StringComparison.OrdinalIgnoreCase);
 

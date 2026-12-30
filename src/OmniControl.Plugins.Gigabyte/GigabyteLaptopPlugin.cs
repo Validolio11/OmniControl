@@ -145,7 +145,9 @@ public sealed class GigabyteLaptopPlugin : ISensorProviderPlugin, IFanAndPowerPl
         snapshot.WinKeyLocked = _slow.WinKeyLocked;
         snapshot.DynamicBoostEnabled = _slow.DynamicBoostEnabled;
         snapshot.AiBoostEnabled = _slow.AiBoostEnabled;
-        snapshot.GpuMuxMode = _slow.GpuMuxMode;
+        snapshot.Graphics = _slow.Graphics;
+        // The controller repeats the last temperature of a card that has no power.
+        if (snapshot.Graphics == GraphicsMode.Saving) snapshot.GpuTempC = null;
         snapshot.CurrentFanMode = _slow.CurrentFanMode;
     }
 
@@ -170,12 +172,11 @@ public sealed class GigabyteLaptopPlugin : ISensorProviderPlugin, IFanAndPowerPl
         var winLock = await _wmi.GetScalarAsync("GetWinkeyBlocking", cancellationToken);
         var dynBoost = await _wmi.GetScalarAsync("GetDynamicBoostStatus", cancellationToken);
         var aiBoost = await _wmi.GetScalarAsync("GetAIBoostStatus", cancellationToken);
-        var mux = await _wmi.GetScalarAsync("GetPEGorSG", cancellationToken);
 
         if (winLock.HasValue) snapshot.WinKeyLocked = winLock.Value != 0;
         if (dynBoost.HasValue) snapshot.DynamicBoostEnabled = dynBoost.Value != 0;
         if (aiBoost.HasValue) snapshot.AiBoostEnabled = aiBoost.Value != 0;
-        if (mux.HasValue) snapshot.GpuMuxMode = mux.Value == 1 ? "dGPU (Discrete)" : "MSHybrid (Optimus)";
+        snapshot.Graphics = await GetGraphicsAsync(cancellationToken);
 
         // Despite its name this is the gaming mode; the normal one is when nothing is set.
         var isGaming = await _wmi.GetScalarAsync("GetAutoFanStatus", cancellationToken);
@@ -287,6 +288,27 @@ public sealed class GigabyteLaptopPlugin : ISensorProviderPlugin, IFanAndPowerPl
 
     public Task<bool> SetDynamicBoostAsync(bool enabled, CancellationToken cancellationToken = default)
         => _wmi.InvokeSetByteAsync("SetDynamicBoostStatus", (byte)(enabled ? 1 : 0), cancellationToken);
+
+    // ===== Graphics =====
+
+    /// <summary>The NVIDIA card is among the devices of Windows. Without power it is not.</summary>
+    internal Func<bool> HasCard { get; init; } = DeviceNode.HasNvidia;
+
+    /// <summary>Null on a laptop without the switch. 0 or 2 is the panel on the built-in card, depending on the model.</summary>
+    public async Task<GraphicsMode?> GetGraphicsAsync(CancellationToken cancellationToken = default) => await _wmi.GetScalarAsync("GetPEG2orSG2", cancellationToken) switch
+    {
+        null => null,
+        1 => GraphicsMode.Nvidia,
+        _ => HasCard() ? GraphicsMode.Balanced : GraphicsMode.Saving
+    };
+
+    /// <summary>Which card the panel gets at the next start. The numbers are those the "MUX Switch" of Gigabyte Control Center sends.</summary>
+    public Task<bool> SetGraphicsAsync(bool isNvidiaOnly, CancellationToken cancellationToken = default)
+        => _wmi.InvokeSetByteAsync("SetPEG2orSG2", (byte)(isNvidiaOnly ? 1 : 0), cancellationToken);
+
+    /// <summary>The power of the NVIDIA card, at once. Never without looking who uses it.</summary>
+    public Task<bool> SetCardPowerAsync(bool on, CancellationToken cancellationToken = default)
+        => _wmi.InvokeSetByteAsync("SetNvPowerConfig", (byte)(on ? 4 : 3), cancellationToken);
 
     // ===== ILightingPlugin =====
 

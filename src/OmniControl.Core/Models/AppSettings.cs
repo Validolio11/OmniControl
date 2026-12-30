@@ -21,6 +21,14 @@ public sealed class AppSettings
     /// <summary>What to go back to with the charger. Set only while the laptop saves its battery.</summary>
     public PerformanceProfile? ProfileBeforeBattery { get; set; }
     public BeforeBattery? BeforeBattery { get; set; }
+    /// <summary>The rate of the panel before the battery mode made it calm. Null when it was not changed.</summary>
+    public int? HertzBefore { get; set; }
+    /// <summary>This program took the power of the NVIDIA card away.</summary>
+    public bool IsCardOff { get; set; }
+    /// <summary>The user chose the battery mode while the panel was on the card: its power goes after the restart.</summary>
+    public bool IsCardOffWanted { get; set; }
+    /// <summary>It went because the charger was unplugged, so it comes back with the charger.</summary>
+    public bool IsCardOffForBattery { get; set; }
     public bool WarnAboutCharge { get; set; } = true;
     /// <summary>Connect the external monitor anew after a sleep, or it may stay black.</summary>
     public bool RenewMonitor { get; set; } = true;

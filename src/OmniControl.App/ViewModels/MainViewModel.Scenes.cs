@@ -35,8 +35,8 @@ public sealed partial class MainViewModel
     {
         void Add(string id, string name, string icon, string keywords) => _scenes[id] = new Scene(id, name, Icons.Get(icon), keywords);
 
-        Add(Home, "OmniControl", "IBalance", "головна профіль режим тихий баланс ігровий турбо потужність");
-        Add("fans", "Вентилятори", "IFan", "оберти охолодження крива шум кулер швидкість");
+        Add(Home, "OmniControl", "IBalance", "головна режим графіка відеокарта nvidia intel баланс батарея економія mux optimus");
+        Add("fans", "Вентилятори", "IFan", "оберти охолодження крива шум кулер швидкість профіль тихий баланс ігровий турбо потужність");
         Add("light", "Підсвітка", "ILight", "світло колір rgb яскравість клавіатура ефект зони openrgb rog falchion " +
             string.Join(' ', LightOption.All.Select(option => option.Name)));
         Add("audio", "Звук", "ISound", "гучність мікрофон навушники динаміки еквалайзер бас голос музика баланс");
@@ -46,7 +46,7 @@ public sealed partial class MainViewModel
         Add("drivers", "Драйвери", "IDrive", "оновлення завантажити встановити windows update nvidia winget версія програми");
         Add("settings", "Налаштування", "ISettings", "клавіша windows сенсорна панель тачпад dynamic boost автозапуск трей монітор сон гібернація екран модулі інтервал датчики");
         Add("cpu", "Процесор", "ICpu", "cpu температура навантаження ват");
-        Add("gpu", "Відеокарта", "IGpu", "gpu температура навантаження ват mux nvidia");
+        Add("gpu", "Відеокарта", "IGpu", "gpu температура навантаження ват nvidia");
         Add("memory", "Пам’ять", "IMemory", "ram озп пам'ять");
         Add("battery", "Батарея", "IBattery", "заряд ліміт акумулятор живлення економія зарядка попередження");
 
@@ -88,8 +88,8 @@ public sealed partial class MainViewModel
 
     // ===== Readings =====
 
-    public ThermalView Cpu => new(Snapshot.CpuTempC, Snapshot.CpuLoadPercent, Snapshot.CpuPowerWatts, _cpuSamples.ToArray(), null);
-    public ThermalView Gpu => new(Snapshot.GpuTempC, Snapshot.GpuLoadPercent, Snapshot.GpuPowerWatts, _gpuSamples.ToArray(), Snapshot.GpuMuxMode);
+    public ThermalView Cpu => new(Snapshot.CpuTempC, Snapshot.CpuLoadPercent, Snapshot.CpuPowerWatts, _cpuSamples.ToArray());
+    public ThermalView Gpu => new(Snapshot.GpuTempC, Snapshot.GpuLoadPercent, Snapshot.GpuPowerWatts, _gpuSamples.ToArray());
 
     public double? MemoryPercent => Snapshot is { MemoryUsedGb: double used, MemoryTotalGb: > 0 and double total }
         ? Math.Clamp(100 * used / total, 0, 100) : null;

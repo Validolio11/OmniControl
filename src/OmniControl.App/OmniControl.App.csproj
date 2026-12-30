@@ -10,7 +10,7 @@
     <AssemblyName>OmniControl</AssemblyName>
     <RootNamespace>OmniControl.App</RootNamespace>
     <StartupObject>OmniControl.App.Program</StartupObject>
-    <Version>1.34.0</Version>
+    <Version>1.35.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <TieredPGO>false</TieredPGO>

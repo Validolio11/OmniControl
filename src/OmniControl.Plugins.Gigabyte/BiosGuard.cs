@@ -14,7 +14,7 @@ public sealed class BiosGuard(string file, Func<DateTime>? bootTime = null)
     public static readonly IReadOnlySet<string> Allowed = new HashSet<string>
     {
         "BlockWinkey", "SetAutoFanStatus", "SetChargePolicy", "SetChargeStop", "SetDynamicBoostStatus", "SetFanIndexValue",
-        "SetFixedFanSpeed", "SetFixedFanStatus", "SetGPUFanDuty", "SetKeyBoardBackLight", "SetLightBar", "SetRGBLed", "SetSmartCool", "SetStepFanStatus"
+        "SetFixedFanSpeed", "SetFixedFanStatus", "SetGPUFanDuty", "SetKeyBoardBackLight", "SetLightBar", "SetNvPowerConfig", "SetPEG2orSG2", "SetRGBLed", "SetSmartCool", "SetStepFanStatus"
     };
 
     /// <summary>

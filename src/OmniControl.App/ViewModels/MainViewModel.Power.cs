@@ -11,7 +11,7 @@ namespace OmniControl.App.ViewModels;
 public sealed partial class MainViewModel
 {
     /// <summary>Lights are not brighter than this while the laptop runs on its battery.</summary>
-    public const int DimLight = 20;
+    public const int DimLight = 8;
 
     /// <summary>A message for the user even when no window is open: title and text.</summary>
     /// <summary>Title, text and the page that has more about it.</summary>
@@ -29,7 +29,7 @@ public sealed partial class MainViewModel
             Settings.SaveOnBattery = value;
             _settingsService.Save();
             OnPropertyChanged();
-            _ = SetOnBatteryAsync(IsOnBattery);
+            _ = SaveNowAsync();
         }
     }
 
@@ -54,7 +54,9 @@ public sealed partial class MainViewModel
     {
         // A loose plug reports several changes, so wait until it settles.
         _powerDelay = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
-        _powerDelay.Tick += (_, _) => { _powerDelay.Stop(); _ = SetOnBatteryAsync(IsOnBattery); };
+        _powerDelay.Tick += (_, _) => { _powerDelay.Stop(); _ = FollowChargerAsync(IsOnBattery); };
+        // A start without the charger is not a moment at which it was unplugged.
+        _wasOnBattery = IsOnBattery;
         SystemEvents.PowerModeChanged += OnPowerChanged;
 
         _chargeTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(10) };
@@ -62,6 +64,18 @@ public sealed partial class MainViewModel
         _chargeTimer.Start();
 
         await SetOnBatteryAsync(IsOnBattery);
+    }
+
+    private async Task SaveNowAsync()
+    {
+        await SetOnBatteryAsync(IsOnBattery);
+        await FollowHertzAsync(IsOnBattery);
+    }
+
+    private async Task FollowChargerAsync(bool onBattery)
+    {
+        await SetOnBatteryAsync(onBattery);
+        await FollowGraphicsAsync(onBattery);
     }
 
     private void StopWatchingPower()
@@ -142,9 +156,10 @@ public sealed partial class MainViewModel
     /// <summary>The NVIDIA card sleeps by itself when no screen needs it, and nothing saves more. Only the user can move the screen away from it.</summary>
     private async Task AdviseOnGraphicsAsync()
     {
-        if (_isAdvised || await Task.Run(LongBattery.IsPanelOnNvidia) != true) return;
+        // A laptop with the switch gets a question instead.
+        if (_isAdvised || await _gigabytePlugin.GetGraphicsAsync() != null || await Task.Run(LongBattery.IsPanelOnNvidia) != true) return;
         _isAdvised = true;
-        Notice?.Invoke("NVIDIA не дає економити", "Екран ноутбука працює через неї, тому вона не спить. Від’єднайте зовнішній монітор і в панелі керування NVIDIA, «Керування режимом відображення», виберіть «Автоматично» або «Optimus».", "battery");
+        Notice?.Invoke("NVIDIA не дає економити", "Екран ноутбука працює через неї, тому вона не спить. Якщо в панелі керування NVIDIA є «Керування режимом відображення», виберіть там «Optimus».", "battery");
     }
 
     private async Task StopSavingAsync()
@@ -189,6 +204,10 @@ public sealed partial class MainViewModel
     {
         // The controller of the laptop wakes up after Windows, and the charger is looked at first.
         await Task.Delay(TimeSpan.FromSeconds(8));
+        if (_isDisposed) return;
+        // The laptop may have given the NVIDIA card its power back while it slept.
+        await RestoreCardAsync();
+        await FollowHertzAsync(IsOnBattery);
         await _powerGate.WaitAsync();
         try
         {

@@ -67,7 +67,7 @@ public sealed class GenericHardwarePlugin : ISensorProviderPlugin, IFanAndPowerP
             var computer = new Computer
             {
                 IsCpuEnabled = true,
-                IsGpuEnabled = true,
+                IsGpuEnabled = !_isCardLeft,
                 IsMemoryEnabled = true,
                 IsMotherboardEnabled = true,
                 IsControllerEnabled = true,
@@ -94,6 +94,21 @@ public sealed class GenericHardwarePlugin : ISensorProviderPlugin, IFanAndPowerP
         }
     }
 
+    private bool _isCardLeft;
+
+    /// <summary>While the power of the NVIDIA card changes, nothing here may hold it. Afterwards it is looked for anew.</summary>
+    public void LeaveCard(bool leave)
+    {
+        lock (_open)
+        {
+            _isCardLeft = leave;
+            Rest();
+            (_nvidia, _isNvidiaSought) = (null, false);
+        }
+        // The name follows the card that is there.
+        if (!leave) ReadStaticSystemInfo();
+    }
+
     private DeviceNode? _nvidia;
     private bool _isNvidiaSought;
 
@@ -102,7 +117,7 @@ public sealed class GenericHardwarePlugin : ISensorProviderPlugin, IFanAndPowerP
     {
         if (!_isNvidiaSought)
         {
-            _nvidia = DeviceNode.Present().FirstOrDefault(n => n.Id.StartsWith(@"PCI\VEN_10DE", StringComparison.OrdinalIgnoreCase) && n.Text(DeviceProperty.Class) == "Display");
+            _nvidia = DeviceNode.Nvidia();
             _isNvidiaSought = true;
         }
         return _nvidia?.IsAsleep == true;

@@ -30,11 +30,19 @@ public static class Program
         app.Run();
     }
 
-    /// <summary>Before the program is removed: the laptop cools itself by its own rules again.</summary>
+    /// <summary>Before the program is removed: the laptop cools itself by its own rules again and has all of its graphics.</summary>
     private static async Task<bool> GiveBackAsync()
     {
         using var laptop = new GigabyteLaptopPlugin();
         await laptop.InitializeAsync().ConfigureAwait(false);
+        // Without this program nobody would turn the NVIDIA card on again.
+        if (new OmniControl.Core.Services.SettingsService().Current.IsCardOff)
+        {
+            var card = new OmniControl.Plugins.HardwareGeneric.NvidiaCard();
+            await laptop.SetCardPowerAsync(true).ConfigureAwait(false);
+            await card.FindDevicesAsync().ConfigureAwait(false);
+            await card.SetHelperAsync(true).ConfigureAwait(false);
+        }
         return await laptop.SetFanModeAsync(FanControlMode.Auto).ConfigureAwait(false);
     }
 }

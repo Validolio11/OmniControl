@@ -128,6 +128,8 @@ public partial class MainWindow : Window
             _noticeScene = scene;
             _trayIcon?.ShowBalloonTip(8000, title, text, Forms.ToolTipIcon.Warning);
         };
+        var question = new BatteryQuestion(_vm);
+        _vm.BatteryQuestion += ask => Dispatcher.InvokeAsync(() => { if (ask) question.Ask(); else question.Hide(); });
         _trayIcon.MouseUp += (_, e) => { if (e.Button == Forms.MouseButtons.Left) _panel.Toggle(); };
     }
 

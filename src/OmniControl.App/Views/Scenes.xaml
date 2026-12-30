@@ -33,7 +33,7 @@
                 <Path Style="{StaticResource Leader}" Data="M770 322H710L674 290" />
 
                 <ui:Gauge Canvas.Left="270" Canvas.Top="10" Width="420" Height="420" Thickness="30" Value="{Binding Cpu.Temp}" Minimum="30" Maximum="100" WarmFrom="75" HotFrom="90" />
-                <ui:Gauge Canvas.Left="316" Canvas.Top="56" Width="328" Height="328" Thickness="10" Segments="4" Value="{Binding ProfileLevel}" Maximum="4" Fill="{DynamicResource Accent}" />
+                <ui:Gauge Canvas.Left="316" Canvas.Top="56" Width="328" Height="328" Thickness="10" Segments="{Binding HomeLevels}" Value="{Binding HomeLevel}" Maximum="{Binding HomeLevels}" Fill="{DynamicResource Accent}" />
                 <Button Canvas.Left="370" Canvas.Top="120" Width="220" Height="200" Style="{StaticResource Bare}" Command="{Binding OpenScene}" CommandParameter="cpu" ToolTip="{Binding CpuName}" AutomationProperties.Name="Процесор">
                     <StackPanel>
                         <TextBlock HorizontalAlignment="Center" FontSize="108" FontWeight="SemiBold" Text="{Binding Cpu.TempText}" Foreground="{Binding Cpu.Tone, Converter={StaticResource ToneBrush}}" Margin="16,0,0,0" />
@@ -41,8 +41,19 @@
                     </StackPanel>
                 </Button>
 
-                <!-- The profile stands in the opening of the ring -->
-                <UniformGrid Canvas.Left="300" Canvas.Top="404" Width="360" Height="84" Rows="1">
+                <!-- Which card works stands in the opening of the ring. Choosing only prepares it, the button carries it out -->
+                <UniformGrid Canvas.Left="300" Canvas.Top="404" Width="360" Height="84" Rows="1" Visibility="{Binding HasGraphics, Converter={StaticResource ShowIf}}">
+                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IGpu}" Content="NVIDIA" ToolTip="Екран ноутбука працює через NVIDIA: найбільше кадрів в іграх, найменше часу без зарядки. Перемикається перезапуском" ToolTipService.InitialShowDelay="600"
+                                 Command="{Binding PickGraphics}" CommandParameter="Nvidia" IsChecked="{Binding GraphicsView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Nvidia}" />
+                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IBalance}" Content="Баланс" ToolTip="Екран працює через Intel, NVIDIA вмикається для ігор і важких програм. З режиму NVIDIA перемикається перезапуском" ToolTipService.InitialShowDelay="600"
+                                 Command="{Binding PickGraphics}" CommandParameter="Balanced" IsChecked="{Binding GraphicsView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Balanced}" />
+                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IBattery}" Content="Батарея" ToolTip="NVIDIA вимкнено зовсім, без зарядки екран 60 Гц. Монітор працює лише через USB-C, не через HDMI. З «Балансу» вмикається одразу, з режиму NVIDIA після перезапуску" ToolTipService.InitialShowDelay="600"
+                                 Command="{Binding PickGraphics}" CommandParameter="Saving" IsChecked="{Binding GraphicsView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Saving}" />
+                </UniformGrid>
+                <Button Canvas.Left="750" Canvas.Top="426" Width="210" Height="44" Style="{StaticResource Primary}" Content="{Binding GraphicsAction}" Command="{Binding ApplyGraphics}"
+                        Visibility="{Binding IsGraphicsWaiting, Converter={StaticResource ShowIf}}" />
+                <!-- A laptop without the switch keeps the profiles here -->
+                <UniformGrid Canvas.Left="300" Canvas.Top="404" Width="360" Height="84" Rows="1" Visibility="{Binding HasGraphics, Converter={StaticResource HideIf}}">
                     <RadioButton Style="{StaticResource Option}" Tag="{StaticResource ILeaf}" Content="Тихий" Command="{Binding PickProfile}" CommandParameter="Silent" IsChecked="{Binding ActiveProfile, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Silent}" />
                     <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IBalance}" Content="Баланс" Command="{Binding PickProfile}" CommandParameter="Balanced" IsChecked="{Binding ActiveProfile, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Balanced}" />
                     <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IGame}" Content="Ігровий" Command="{Binding PickProfile}" CommandParameter="Performance" IsChecked="{Binding ActiveProfile, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Performance}" />
@@ -90,17 +101,12 @@
             <Path Style="{StaticResource Leader}" Data="M150 92H290L330 120" />
             <Path Style="{StaticResource Leader}" Data="M150 252H300L332 232" />
             <Path Style="{StaticResource Leader}" Data="M810 92H670L630 120" />
-            <Path Style="{StaticResource Leader}" Data="M810 252H660L628 232" Visibility="{Binding HasMux, Converter={StaticResource ShowIf}}" />
             <ui:Gauge Canvas.Left="315" Canvas.Top="4" Width="330" Height="330" Thickness="26" Value="{Binding Temp}" Minimum="30" Maximum="100" WarmFrom="75" HotFrom="90" />
             <ui:Gauge Canvas.Left="354" Canvas.Top="43" Width="252" Height="252" Thickness="10" Value="{Binding Load}" />
             <TextBlock Canvas.Left="354" Canvas.Top="104" Width="268" TextAlignment="Center" FontSize="92" FontWeight="SemiBold" Text="{Binding TempText}" Foreground="{Binding Tone, Converter={StaticResource ToneBrush}}" />
             <StackPanel Canvas.Left="0" Canvas.Top="50" Width="170"><TextBlock Style="{StaticResource Number}" Text="{Binding LoadText}" /><TextBlock Style="{StaticResource Unit}" Text="Навантаження" /></StackPanel>
             <StackPanel Canvas.Left="0" Canvas.Top="210" Width="170"><TextBlock Style="{StaticResource Number}" Text="{Binding PowerText}" /><TextBlock Style="{StaticResource Unit}" Text="Ват" /></StackPanel>
             <StackPanel Canvas.Left="790" Canvas.Top="50" Width="170"><TextBlock Style="{StaticResource Number}" HorizontalAlignment="Right" Text="{Binding PeakText}" /><TextBlock Style="{StaticResource Unit}" HorizontalAlignment="Right" Text="Найвище" /></StackPanel>
-            <StackPanel Canvas.Left="760" Canvas.Top="222" Width="200" Visibility="{Binding HasMux, Converter={StaticResource ShowIf}}">
-                <Path Style="{StaticResource Icon}" Data="{StaticResource ILaptop}" Width="30" Height="30" Stretch="Uniform" StrokeThickness="2" HorizontalAlignment="Right" />
-                <TextBlock Style="{StaticResource Unit}" HorizontalAlignment="Right" Text="{Binding Mux}" ToolTip="GPU MUX" />
-            </StackPanel>
             <ui:TrendChart Canvas.Left="0" Canvas.Top="342" Width="960" Height="158" Samples="{Binding Samples}" />
         </Canvas>
     </DataTemplate>
@@ -151,7 +157,7 @@
                     <TextBlock Style="{StaticResource Number}" HorizontalAlignment="Right" Text="{Binding BatteryChargeLimit, StringFormat={}{0}%}" /><TextBlock Style="{StaticResource Unit}" HorizontalAlignment="Right" Text="Ліміт заряду" />
                 </StackPanel>
                 <CheckBox Canvas.Left="0" Canvas.Top="408" Width="270" Style="{StaticResource Switch}" Tag="{StaticResource ILeaf}" Content="Економія" IsChecked="{Binding SaveOnBattery}"
-                          ToolTip="Без зарядки: тихий режим, 60 Гц, процесор без прискорення, енергозбереження Windows, підсвітка ноутбука гасне. Із зарядкою все повертається" />
+                          ToolTip="Без зарядки: тихий режим, процесор без прискорення, енергозбереження Windows, клавіші ледь світяться. Програма запропонує вимкнути NVIDIA. Із зарядкою все повертається" />
                 <CheckBox Canvas.Left="690" Canvas.Top="408" Width="270" Style="{StaticResource Switch}" Tag="{StaticResource IMouse}" Content="Заряд пристроїв" IsChecked="{Binding WarnAboutCharge}"
                           ToolTip="Попереджати, коли в миші чи навушниках лишається 20% і 10%" />
             </Canvas>
@@ -176,18 +182,19 @@
                                   ToolTip="Тягніть точки. З клавіатури: стрілки." AutomationProperties.Name="Крива вентиляторів">
                     <ui:FanCurveChart.Style>
                         <Style TargetType="ui:FanCurveChart" BasedOn="{StaticResource {x:Type ui:FanCurveChart}}">
-                            <Setter Property="Points" Value="{Binding Curve}" /><Setter Property="Opacity" Value="0.35" /><Setter Property="IsEnabled" Value="False" />
-                            <Style.Triggers><DataTrigger Binding="{Binding FanView}" Value="Auto"><Setter Property="Points" Value="{Binding ProfileCurve}" /><Setter Property="Opacity" Value="0.8" /></DataTrigger><DataTrigger Binding="{Binding FanView}" Value="Silent"><Setter Property="Points" Value="{Binding QuietCurve}" /><Setter Property="Opacity" Value="0.8" /></DataTrigger><DataTrigger Binding="{Binding FanView}" Value="CustomCurve"><Setter Property="Opacity" Value="1" /><Setter Property="IsEnabled" Value="True" /></DataTrigger></Style.Triggers>
+                            <Setter Property="Points" Value="{Binding ProfileCurve}" /><Setter Property="Opacity" Value="0.8" /><Setter Property="IsEnabled" Value="False" />
+                            <Style.Triggers><DataTrigger Binding="{Binding FanView}" Value="Fixed"><Setter Property="Points" Value="{Binding Curve}" /><Setter Property="Opacity" Value="0.35" /></DataTrigger><DataTrigger Binding="{Binding FanView}" Value="CustomCurve"><Setter Property="Points" Value="{Binding Curve}" /><Setter Property="Opacity" Value="1" /><Setter Property="IsEnabled" Value="True" /></DataTrigger></Style.Triggers>
                         </Style>
                     </ui:FanCurveChart.Style>
                 </ui:FanCurveChart>
 
-                <UniformGrid Canvas.Left="230" Canvas.Top="342" Width="500" Height="84" Rows="1">
-                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IRefresh}" Content="Авто" ToolTip="Оберти за режимом із головної: Тихий, Баланс, Ігровий або Турбо" Command="{Binding PickFanMode}" CommandParameter="Auto" IsChecked="{Binding FanView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Auto}" />
-                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource ILeaf}" Content="Тихо" Command="{Binding PickFanMode}" ToolTip="Повільні оберти, поки ноутбук теплий. Від 80° швидшають, від 90° повні" CommandParameter="Silent" IsChecked="{Binding FanView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Silent}" />
-                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IBolt}" Content="Макс." Command="{Binding PickFanMode}" CommandParameter="Turbo" IsChecked="{Binding FanView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Turbo}" />
-                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource ISliders}" Content="Вручну" Command="{Binding PickFanMode}" CommandParameter="Fixed" IsChecked="{Binding FanView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Fixed}" />
-                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource ICurve}" Content="Крива" Command="{Binding PickFanMode}" CommandParameter="CustomCurve" IsChecked="{Binding FanView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=CustomCurve}" />
+                <UniformGrid Canvas.Left="210" Canvas.Top="342" Width="540" Height="84" Rows="1">
+                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource ILeaf}" Content="Тихий" ToolTip="Повільні оберти, поки ноутбук теплий. Від 80° швидшають, від 90° повні" ToolTipService.InitialShowDelay="600" Command="{Binding PickFanMode}" CommandParameter="Silent" IsChecked="{Binding FanView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Silent}" />
+                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IBalance}" Content="Баланс" ToolTip="Майже нечутно до 76°, далі швидкий розгін" ToolTipService.InitialShowDelay="600" Command="{Binding PickFanMode}" CommandParameter="Balanced" IsChecked="{Binding FanView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Balanced}" />
+                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IGame}" Content="Ігровий" ToolTip="Більше повітря із запасом для довгих ігор" ToolTipService.InitialShowDelay="600" Command="{Binding PickFanMode}" CommandParameter="Performance" IsChecked="{Binding FanView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Performance}" />
+                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IBolt}" Content="Турбо" ToolTip="Майже повні оберти весь час" ToolTipService.InitialShowDelay="600" Command="{Binding PickFanMode}" CommandParameter="Turbo" IsChecked="{Binding FanView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Turbo}" />
+                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource ISliders}" Content="Вручну" ToolTip="Стала швидкість, яку ноутбук сам підніме, коли нагріється" ToolTipService.InitialShowDelay="600" Command="{Binding PickFanMode}" CommandParameter="Fixed" IsChecked="{Binding FanView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Fixed}" />
+                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource ICurve}" Content="Крива" ToolTip="Власна крива" ToolTipService.InitialShowDelay="600" Command="{Binding PickFanMode}" CommandParameter="CustomCurve" IsChecked="{Binding FanView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=CustomCurve}" />
                 </UniformGrid>
 
                 <DockPanel Canvas.Left="250" Canvas.Top="444" Width="460" Height="44">

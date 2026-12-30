@@ -95,6 +95,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(GpuName));
             OnPropertyChanged(nameof(Cpu));
             OnPropertyChanged(nameof(Gpu));
+            ShowGraphics();
             OnPropertyChanged(nameof(FanDuty));
             OnPropertyChanged(nameof(FanDutyText));
             OnPropertyChanged(nameof(MemoryPercent));
@@ -126,7 +127,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public PerformanceProfile ActiveProfile
     {
         get => _activeProfile;
-        set { _activeProfile = value; OnPropertyChanged(); OnPropertyChanged(nameof(ProfileName)); OnPropertyChanged(nameof(ProfileLevel)); OnPropertyChanged(nameof(ProfileCurve)); }
+        set { _activeProfile = value; OnPropertyChanged(); OnPropertyChanged(nameof(ProfileName)); OnPropertyChanged(nameof(ProfileLevel)); OnPropertyChanged(nameof(ProfileCurve)); OnPropertyChanged(nameof(FanView)); OnPropertyChanged(nameof(HomeLevel)); }
     }
 
     private FanControlMode _activeFanMode = FanControlMode.Auto;
@@ -264,6 +265,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         var s = _settingsService.Current;
         _activeProfile = s.LastProfile;
+        // Quiet and full fans were modes of their own until 1.34.0. Now they are the profiles that do the same.
+        if (s.LastFanMode is FanControlMode.Silent or FanControlMode.Turbo)
+            (_activeProfile, s.LastProfile, s.LastFanMode) = s.LastFanMode == FanControlMode.Silent
+                ? (PerformanceProfile.Silent, PerformanceProfile.Silent, FanControlMode.Auto) : (PerformanceProfile.Turbo, PerformanceProfile.Turbo, FanControlMode.Auto);
         _activeFanMode = s.LastFanMode;
         _fixedFanDuty = s.LastFixedFanPercent;
         _batteryChargeLimit = s.BatteryChargeLimit;
@@ -304,7 +309,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         StartAccessories();
         if (_gigabytePlugin.BlamedCommand is { } command)
             Notice?.Invoke("Команду вимкнено", $"Під час «{command}» комп’ютер раптово вимкнувся. Якщо це повториться або команда вже вимкнена, дозволити її знову можна в налаштуваннях.", "settings");
+        await RestoreCardAsync();
         await WatchPowerAsync();
+        await FinishBatteryModeAsync();
+        await FollowHertzAsync(IsOnBattery);
         await _powerGate.WaitAsync();
         try { await RestoreFansAsync(); }
         finally { _powerGate.Release(); }
@@ -598,9 +606,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>Lights of the laptop the user has switched on although it runs on its battery.</summary>
     private readonly HashSet<string> _litOnBattery = new();
 
-    /// <summary>Switched off by the user, or one of the laptop's own lights while the battery has to last.</summary>
+    /// <summary>Switched off by the user, or the light at the back while the battery has to last. The keys only get dim: they are needed in the dark.</summary>
     private bool IsDark(string zoneId)
-        => Settings.DarkZones.Contains(zoneId) || IsSaving && zoneId.StartsWith("gb_", StringComparison.Ordinal) && !_litOnBattery.Contains(zoneId);
+        => Settings.DarkZones.Contains(zoneId) || IsSaving && zoneId == "gb_lightbar" && !_litOnBattery.Contains(zoneId);
 
     /// <summary>Switches one device off or on and leaves the others alone.</summary>
     private async Task ToggleZoneAsync(string zoneId)

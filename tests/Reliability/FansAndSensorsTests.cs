@@ -281,7 +281,7 @@ public class FansAndSensorsTests
 
     [Theory]
     [InlineData(double.NaN)] [InlineData(double.PositiveInfinity)]
-    public void Window_NeverShowsANumberThatIsNone(double value) => Assert.Equal("—", new ThermalView(value, value, value, new double?[] { value }, null).TempText);
+    public void Window_NeverShowsANumberThatIsNone(double value) => Assert.Equal("—", new ThermalView(value, value, value, new double?[] { value }).TempText);
 
     private sealed class Provider(int priority, Func<HardwareSnapshot, Task> read) : ISensorProviderPlugin
     {

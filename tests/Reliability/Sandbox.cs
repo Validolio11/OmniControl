@@ -35,6 +35,8 @@ internal static class Sandbox
         return vm;
     }
 
+    public static void Set(MainViewModel vm, string field, object? value) => Field(field).SetValue(vm, value);
+
     private static readonly FieldInfo[] Fields = typeof(MainViewModel).GetFields(BindingFlags.NonPublic | BindingFlags.Instance);
     public static FieldInfo Field(string name) => Fields.Single(f => f.Name == name || f.Name == $"<{name}>k__BackingField");
 }
@@ -57,6 +59,8 @@ internal sealed class FakeLaptop : ILaptopBus
     /// <summary>The process is ended after so many commands: nothing after them ever arrives.</summary>
     public int DiesAfter { get; set; } = int.MaxValue;
     public bool RefusesTable { get; set; }
+    /// <summary>Told when the power of the NVIDIA card is switched.</summary>
+    public Action<bool>? CardPower { get; set; }
     /// <summary>Lets the other callers in between, as the real, slow bus does.</summary>
     public bool Yields { get; set; }
 
@@ -108,6 +112,8 @@ internal sealed class FakeLaptop : ILaptopBus
                 case "SetFixedFanStatus": IsFixed = data == 1; break;
                 case "SetStepFanStatus": IsStep = data == 1; break;
                 case "SetAutoFanStatus": IsMost = data == 1; break;
+                case "SetPEG2orSG2": Sensors["GetPEG2orSG2"] = data; break;
+                case "SetNvPowerConfig": CardPower?.Invoke(data == 4); break;
             }
             return true;
         }

@@ -49,6 +49,10 @@ public sealed class DeviceNode
                 yield return new DeviceNode(id, node);
     }
 
+    /// <summary>An NVIDIA graphics card is among the devices. Without power it is not.</summary>
+    public static bool HasNvidia() => Nvidia() != null;
+    public static DeviceNode? Nvidia() => Present().FirstOrDefault(n => n.Id.StartsWith(@"PCI\VEN_10DE", StringComparison.OrdinalIgnoreCase) && n.Text(DeviceProperty.Class) == "Display");
+
     public string? Text(DeviceProperty property)
         => Read(property) is { Length: > 2 } data ? Encoding.Unicode.GetString(data).Split('\0')[0].Trim() is { Length: > 0 } text ? text : null : null;
 

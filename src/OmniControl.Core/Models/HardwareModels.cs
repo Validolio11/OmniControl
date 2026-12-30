@@ -10,6 +10,9 @@ public enum FanControlMode
     CustomCurve
 }
 
+/// <summary>The panel on the NVIDIA card; the panel on the built-in one with NVIDIA as a helper; NVIDIA without power.</summary>
+public enum GraphicsMode { Nvidia, Balanced, Saving }
+
 public enum PerformanceProfile
 {
     Silent,
@@ -80,7 +83,7 @@ public sealed class HardwareSnapshot
     public bool? WinKeyLocked { get; set; }
     public bool? DynamicBoostEnabled { get; set; }
     public bool? AiBoostEnabled { get; set; }
-    public string? GpuMuxMode { get; set; }
+    public GraphicsMode? Graphics { get; set; }
 
     public FanControlMode CurrentFanMode { get; set; } = FanControlMode.Auto;
     public PerformanceProfile CurrentProfile { get; set; } = PerformanceProfile.Balanced;

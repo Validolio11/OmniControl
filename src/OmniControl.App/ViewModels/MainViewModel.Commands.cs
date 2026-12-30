@@ -39,6 +39,9 @@ public sealed partial class MainViewModel
         PickProfile = Run(p => SetProfileAsync(Enum.Parse<PerformanceProfile>(p)));
         PickFanMode = Run(PickFanModeAsync);
         ApplyFans = Run(_ => ApplyFansAsync());
+        AcceptBattery = Run(_ => AcceptBatteryAsync());
+        PickGraphics = Do(p => Draft(Enum.Parse<GraphicsMode>(p)));
+        ApplyGraphics = Run(_ => SwitchGraphicsAsync());
         PickLimit = Run(p => ApplyBatteryLimitAsync(int.Parse(p)));
         ToggleFeature = Run(p => ToggleLaptopFeatureAsync(p, p switch
         {
@@ -82,14 +85,10 @@ public sealed partial class MainViewModel
 
     /// <summary>Set while a manual speed or a curve is being prepared but not yet applied.</summary>
     private string? _fanDraft;
-    public string FanView => _fanDraft ?? ActiveFanMode switch
-    {
-        FanControlMode.Balanced => nameof(FanControlMode.Auto),
-        var mode => mode.ToString()
-    };
+    /// <summary>One of the four profiles, or the steady speed or the curve of the user.</summary>
+    public string FanView => _fanDraft ?? (ActiveFanMode is FanControlMode.Fixed or FanControlMode.CustomCurve ? ActiveFanMode.ToString() : ActiveProfile.ToString());
 
-    /// <summary>What the fans do in the quiet mode and in the profile of the home page, for the chart.</summary>
-    public IReadOnlyList<FanPoint> QuietCurve { get; } = Drawn(PerformanceProfile.Silent);
+    /// <summary>What the fans do in the profile, for the chart.</summary>
     public IReadOnlyList<FanPoint> ProfileCurve => Drawn(ActiveProfile);
     private static FanPoint[] Drawn(PerformanceProfile profile) => OmniControl.Plugins.Gigabyte.FanTable.For(profile).Select(p => new FanPoint(p.TemperatureC, p.DutyPercent)).ToArray();
 
@@ -98,10 +97,10 @@ public sealed partial class MainViewModel
 
     private async Task PickFanModeAsync(string mode)
     {
-        bool needsApply = mode is nameof(FanControlMode.Fixed) or nameof(FanControlMode.CustomCurve);
-        _fanDraft = needsApply ? mode : null;
+        bool isProfile = Enum.TryParse<PerformanceProfile>(mode, out var profile);
+        _fanDraft = isProfile ? null : mode;
         OnPropertyChanged(nameof(FanView));
-        if (!needsApply) await SetFanModeAsync(Enum.Parse<FanControlMode>(mode));
+        if (isProfile) await SetProfileAsync(profile);
     }
 
     private async Task ApplyFansAsync()

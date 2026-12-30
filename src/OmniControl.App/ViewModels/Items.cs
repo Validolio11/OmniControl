@@ -17,14 +17,13 @@ public sealed class RelayCommand(Action<object?> run) : ICommand
 /// <summary>Numbers for the processor and graphics card editors.</summary>
 public enum Tone { Calm, Warm, Hot }
 
-public sealed record ThermalView(double? Temp, double? Load, double? Power, IReadOnlyList<double?> Samples, string? Mux)
+public sealed record ThermalView(double? Temp, double? Load, double? Power, IReadOnlyList<double?> Samples)
 {
     public Tone Tone => Temp switch { >= 90 => Tone.Hot, >= 75 => Tone.Warm, _ => Tone.Calm };
     public string PeakText => Samples.Max() is double peak ? $"{peak:0}°" : "—";
     public string TempText => Temp is double t && double.IsFinite(t) ? $"{t:0}°" : "—";
     public string LoadText => Load is double l && double.IsFinite(l) ? $"{l:0}%" : "—";
     public string PowerText => Power is double p && double.IsFinite(p) ? $"{p:0}" : "—";
-    public bool HasMux => !string.IsNullOrWhiteSpace(Mux);
 }
 
 public sealed class AudioItem(AudioEndpointInfo info, MainViewModel owner) : INotifyPropertyChanged
