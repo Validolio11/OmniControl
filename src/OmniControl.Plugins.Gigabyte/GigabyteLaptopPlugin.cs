@@ -209,7 +209,7 @@ public sealed class GigabyteLaptopPlugin : ISensorProviderPlugin, IFanAndPowerPl
     private async Task<bool> ProfileAsync(PerformanceProfile profile, CancellationToken cancellationToken)
     {
         // Every profile has a curve of its own. A laptop that keeps none is cooled by its own rules.
-        return await CurveAsync(FanTable.For(profile), cancellationToken)
+        return await TableAsync(FanTable.TableFor(profile), cancellationToken)
             || await ModeAsync(profile switch
             {
                 PerformanceProfile.Turbo => FanControlMode.Turbo,
@@ -238,19 +238,23 @@ public sealed class GigabyteLaptopPlugin : ISensorProviderPlugin, IFanAndPowerPl
     }
 
     private async Task<bool> CurveAsync(IReadOnlyList<FanCurvePoint> points, CancellationToken cancellationToken)
-    {
-        if (points.Count == 0) return false;
+        => points.Count > 0 && await TableAsync(FanTable.Fill(points), cancellationToken);
 
+    private async Task<bool> TableAsync(IReadOnlyList<(byte Temperature, byte Speed)> table, CancellationToken cancellationToken)
+    {
         // The table goes first, while the laptop still cools itself: the mode must not start with an old one.
-        var table = FanTable.Fill(points);
         var kept = new (byte Temperature, byte Speed)?[table.Count];
         for (int i = 0; i < kept.Length; i++) kept[i] = await _wmi.GetFanStepAsync((byte)i, cancellationToken);
         // Asked for again after a start or a sleep, the laptop often still has all of it.
         if (table.Select((t, i) => kept[i] == t).All(same => same) && await IsOnCurveAsync()) return true;
 
+        // The program may end between two steps and the laptop goes on with both halves. Steps that begin earlier than the old ones
+        // are written from the hot end, all others from the cold end: so neither half cools less than both curves do.
+        bool isFromTop = table.Select((t, i) => kept[i] is { } old && t.Temperature <= old.Temperature).All(earlier => earlier);
         bool ok = await _wmi.InvokeSetByteAsync("SetFixedFanStatus", 0, cancellationToken);
-        for (int i = 0; ok && i < table.Count; i++)
+        for (int n = 0; ok && n < table.Count; n++)
         {
+            int i = isFromTop ? table.Count - 1 - n : n;
             if (kept[i] == table[i]) continue;
             // "Temperture" is how the BIOS spells it.
             ok = await _wmi.InvokeSetNamedAsync("SetFanIndexValue", new() { ["Index"] = (byte)i, ["Temperture"] = table[i].Temperature, ["Value"] = table[i].Speed }, cancellationToken)

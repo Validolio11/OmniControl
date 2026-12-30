@@ -100,10 +100,17 @@ public class FansAndSensorsTests
         Assert.True(laptop.At(80) > laptop.At(40));
     }
 
-    public static TheoryData<PerformanceProfile, PerformanceProfile> Switches => new()
+    public static TheoryData<PerformanceProfile, PerformanceProfile> Switches
     {
-        { PerformanceProfile.Turbo, PerformanceProfile.Silent }, { PerformanceProfile.Silent, PerformanceProfile.Turbo }, { PerformanceProfile.Balanced, PerformanceProfile.Performance }
-    };
+        get
+        {
+            var pairs = new TheoryData<PerformanceProfile, PerformanceProfile>();
+            foreach (var from in Enum.GetValues<PerformanceProfile>())
+                foreach (var to in Enum.GetValues<PerformanceProfile>())
+                    if (from != to) pairs.Add(from, to);
+            return pairs;
+        }
+    }
 
     [Theory, MemberData(nameof(Switches))]
     public async Task Killed_AtAnyMomentOfASwitch_NeverCoolsLessThanBothCurves(PerformanceProfile from, PerformanceProfile to)
@@ -186,7 +193,7 @@ public class FansAndSensorsTests
         var plugin = Plugin(laptop);
         var order = Enumerable.Range(0, 40).Select(i => (PerformanceProfile)(i % 4)).Append(PerformanceProfile.Balanced).ToArray();
         await Task.WhenAll(order.Select(p => plugin.SetPerformanceProfileAsync(p))).WaitAsync(TimeSpan.FromSeconds(60));
-        Assert.Equal(FanTable.Fill(FanTable.Balance), laptop.Table);
+        Assert.Equal(FanTable.TableFor(PerformanceProfile.Balanced), laptop.Table);
         Assert.True(laptop.IsStep && !laptop.IsFixed && !laptop.IsMost);
     }
 

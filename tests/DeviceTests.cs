@@ -447,13 +447,13 @@ public class DeviceTests
     [Fact]
     public void EveryProfileBlowsMoreThanTheOneBeforeAndAllCoolAHotLaptop()
     {
-        double At(PerformanceProfile profile, int temperature) => FanTable.Fill(FanTable.For(profile)).Last(t => t.Temperature <= temperature).Speed * 100 / FanTable.FullSpeed;
+        double At(PerformanceProfile profile, int temperature) => FanTable.TableFor(profile).Last(t => t.Temperature <= temperature).Speed * 100 / FanTable.FullSpeed;
         var order = new[] { PerformanceProfile.Silent, PerformanceProfile.Balanced, PerformanceProfile.Performance, PerformanceProfile.Turbo };
         for (int t = 40; t <= 84; t += 4)
             Assert.All(order.Zip(order.Skip(1)), p => Assert.True(At(p.First, t) < At(p.Second, t) || At(p.First, t) == 100, $"{p.First} and {p.Second} at {t}"));
         foreach (var profile in order)
         {
-            var table = FanTable.Fill(FanTable.For(profile));
+            var table = FanTable.TableFor(profile);
             Assert.Equal(FanTable.Steps, table.Count);
             Assert.All(table.Zip(table.Skip(1)), p => Assert.True(p.Second.Speed >= p.First.Speed && p.Second.Temperature > p.First.Temperature));
             Assert.Equal(100, At(profile, 90));
@@ -462,10 +462,23 @@ public class DeviceTests
         for (int t = 40; t <= 76; t += 2) Assert.InRange(At(PerformanceProfile.Balanced, t), 20, 31);
         // Above that no step is a leap.
         foreach (var profile in new[] { PerformanceProfile.Silent, PerformanceProfile.Balanced })
-            Assert.All(FanTable.Fill(FanTable.For(profile)).Zip(FanTable.Fill(FanTable.For(profile)).Skip(1)), p => Assert.True(p.Second.Speed - p.First.Speed <= 0.2 * FanTable.FullSpeed));
+            Assert.All(FanTable.TableFor(profile).Zip(FanTable.TableFor(profile).Skip(1)), p => Assert.True(p.Second.Speed - p.First.Speed <= 0.2 * FanTable.FullSpeed));
         // Games keep a reserve below the top, turbo is nearly there from the beginning.
         Assert.InRange(At(PerformanceProfile.Performance, 76), 50, 70);
         Assert.True(At(PerformanceProfile.Turbo, 40) >= 75);
+    }
+
+    [Fact]
+    public void Balance_IsAFewStepsAwayFromFullSpeed()
+    {
+        // The laptop takes one step at a time, whatever the temperature is.
+        var table = FanTable.TableFor(PerformanceProfile.Balanced);
+        Assert.Equal((0, 27), ((int)table[0].Temperature, GigabyteLaptopPlugin.Percent(table[0].Speed)));
+        Assert.Equal(6, table.TakeWhile(t => t.Speed < FanTable.FullSpeed).Count());
+        Assert.Equal((90, 229), ((int)table[6].Temperature, (int)table[6].Speed));
+        Assert.True(table[^1].Temperature <= 100);
+        // Never less air than any curve must give a hot laptop.
+        Assert.All(new[] { (75, 20), (80, 30), (85, 50), (90, 100) }, least => Assert.True(GigabyteLaptopPlugin.Percent(table.Last(t => t.Temperature <= least.Item1).Speed) >= least.Item2));
     }
 
     [Fact]

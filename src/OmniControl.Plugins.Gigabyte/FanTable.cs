@@ -26,10 +26,14 @@ public static class FanTable
     // up to 76 degrees. Opening a program takes the processor from 60 to 80 for a second or two, and that must not be heard. All
     // the steps of the laptop then lie close together above it, so real heat raises the fans gradually.
 
-    /// <summary>Hardly heard in ordinary work, with more air than the quiet one as soon as the laptop is warm.</summary>
+    /// <summary>
+    /// Hardly heard in ordinary work and quick to answer real heat. The laptop climbs one step at a time, two to four seconds each,
+    /// however hot it is: with fifteen steps in a row the processor stood at 95 degrees while the fans were still at 30%. So every
+    /// point here is one step of the laptop, and full speed is six of them away.
+    /// </summary>
     public static readonly IReadOnlyList<FanCurvePoint> Balance = new FanCurvePoint[]
     {
-        new(66, 27), new(76, 30), new(80, 40), new(84, 58), new(87, 78), new(90, 100)
+        new(60, 27), new(70, 30), new(77, 42), new(80, 56), new(84, 74), new(87, 88), new(90, 100)
     };
 
     /// <summary>
@@ -55,6 +59,13 @@ public static class FanTable
         _ => Balance
     };
 
+    /// <summary>What the laptop gets for a profile.</summary>
+    public static IReadOnlyList<(byte Temperature, byte Speed)> TableFor(PerformanceProfile profile)
+    {
+        var points = For(profile);
+        return ReferenceEquals(points, Balance) ? Climb(points) : Fill(points);
+    }
+
     /// <summary>Fans never stand still, and a hot laptop gets air whatever was drawn: from here on the least speed rises to everything.</summary>
     public const int Lowest = 20;
     private static readonly FanCurvePoint[] Least = { new(75, Lowest), new(80, 30), new(85, 50), new(90, 100) };
@@ -68,6 +79,18 @@ public static class FanTable
         int duty = Math.Clamp(percent, Lowest, 100);
         return new FanCurvePoint[] { new(70, duty), new(78, Math.Max(duty, 45)), new(84, Math.Max(duty, 75)), new(90, 100) };
     }
+
+    /// <summary>
+    /// The points as they are, one step each. The first holds for a cold laptop as well; the steps left over lie above the last
+    /// point with its speed, where they keep nobody waiting.
+    /// </summary>
+    private static IReadOnlyList<(byte Temperature, byte Speed)> Climb(IReadOnlyList<FanCurvePoint> points)
+        => Enumerable.Range(0, Steps).Select(i =>
+        {
+            var point = points[Math.Min(i, points.Count - 1)];
+            double at = i == 0 ? 0 : point.TemperatureC + Math.Max(0, i - points.Count + 1);
+            return ((byte)at, (byte)Math.Round(point.DutyPercent * FullSpeed / 100));
+        }).ToList();
 
     /// <summary>All fifteen steps are filled, or the laptop would go on with old ones behind the new.</summary>
     public static IReadOnlyList<(byte Temperature, byte Speed)> Fill(IReadOnlyList<FanCurvePoint> points)
