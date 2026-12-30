@@ -67,6 +67,9 @@ public sealed class AppSettings
     /// <summary>A soft sound in the headphones that covers the noise around, and its level from 0 to 100.</summary>
     public bool CalmSound { get; set; }
     public int CalmLevel { get; set; } = 35;
+    public CalmKind CalmKind { get; set; } = CalmKind.Balanced;
+    /// <summary>Steps back quietly while music, video or a game plays.</summary>
+    public bool CalmDuckWithMedia { get; set; } = true;
 
     public string SelectedAudioEqPreset { get; set; } = "flat";
     public double[] CustomEqGains { get; set; } = new double[10];
@@ -84,6 +87,9 @@ public sealed class AppSettings
 
 /// <summary>A place in the queue of sound devices. The name finds the device again when Windows gives it another number.</summary>
 public sealed record QueuedSound(string Id, string Name);
+
+/// <summary>Psychoacoustic masking soundscapes for headphones, inspired by Apple Background Sounds.</summary>
+public enum CalmKind { Balanced, Dark, Bright, Rain, Ocean, Stream }
 
 /// <summary>What Windows had set before the battery had to last. Kept in the settings, so it survives a crash.</summary>
 public sealed record BeforeBattery(int? Hertz, Guid? Overlay, uint? Boost, uint? SaverFrom, Guid? Scheme = null);

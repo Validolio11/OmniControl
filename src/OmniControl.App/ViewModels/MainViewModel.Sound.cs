@@ -84,6 +84,43 @@ public sealed partial class MainViewModel
             SavePreferences();
         }
     }
+
+    public CalmKind CalmKind
+    {
+        get => Settings.CalmKind;
+        set
+        {
+            if (value == Settings.CalmKind) return;
+            Settings.CalmKind = _audioPlugin.Calm.Kind = value;
+            _settingsService.Save();
+            OnPropertyChanged();
+        }
+    }
+
+    public bool CalmDuckWithMedia
+    {
+        get => Settings.CalmDuckWithMedia;
+        set
+        {
+            if (value == Settings.CalmDuckWithMedia) return;
+            Settings.CalmDuckWithMedia = _audioPlugin.Calm.DuckWithMedia = value;
+            _settingsService.Save();
+            OnPropertyChanged();
+        }
+    }
+
+    public ICommand PickCalm { get; private set; } = null!;
+
+    public IReadOnlyList<CalmChoice> CalmOptions { get; } =
+    [
+        new(CalmKind.Balanced, "Баланс", "Рівний м’який шум без різких високих — універсальне маскування"),
+        new(CalmKind.Dark, "Темний", "Глибокий теплий шум — найкраще перекриває гул вентиляторів"),
+        new(CalmKind.Bright, "Яскравий", "Світлий шум — прикриває кліки клавіатури, миші й розмови"),
+        new(CalmKind.Rain, "Дощ", "Рівний дощ із м’якими краплями й живим стерео"),
+        new(CalmKind.Ocean, "Океан", "Повільні хвилі й теплий прибій без різких пауз"),
+        new(CalmKind.Stream, "Струмок", "Течія води — природно маскує голоси й середній шум")
+    ];
+
     /// <summary>It never plays out loud, only into headphones.</summary>
     public bool IsCalmWaiting => CalmSound && _audioPlugin.Calm.OutputId == null;
 
@@ -91,6 +128,8 @@ public sealed partial class MainViewModel
     private async Task FollowCalmAsync()
     {
         _audioPlugin.Calm.Level = CalmLevel;
+        _audioPlugin.Calm.Kind = CalmKind;
+        _audioPlugin.Calm.DuckWithMedia = CalmDuckWithMedia;
         string? output = null;
         if (CalmSound)
         {
@@ -104,6 +143,7 @@ public sealed partial class MainViewModel
 
     private void BuildSound()
     {
+        PickCalm = new RelayCommand(p => { if (p is CalmKind kind) CalmKind = kind; });
         RaiseSound = new RelayCommand(async p => await MoveSoundAsync(p as string, -1));
         LowerSound = new RelayCommand(async p => await MoveSoundAsync(p as string, +1));
         ForgetSound = new RelayCommand(p =>
@@ -259,3 +299,5 @@ public sealed partial class MainViewModel
         }
     }
 }
+
+public sealed record CalmChoice(CalmKind Kind, string Name, string Hint);

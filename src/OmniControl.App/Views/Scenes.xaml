@@ -596,10 +596,29 @@
                         <Path Style="{StaticResource Icon}" Data="{StaticResource IWarn}" Stroke="{DynamicResource Warm}" VerticalAlignment="Top" Margin="0,2,10,0" />
                         <TextBlock Style="{StaticResource Quiet}" Text="{Binding EqProblem}" />
                     </DockPanel>
-                    <!-- For the user alone: covers the noise around -->
+                    <!-- For the user alone: psychoacoustic masking like Apple Background Sounds -->
                     <CheckBox Margin="-12,18,-12,0" Height="40" Style="{StaticResource Switch}" Tag="{StaticResource IWave}" Content="Фоновий звук" IsChecked="{Binding CalmSound}"
-                              ToolTip="Для вас: м’який рівний звук у навушниках, схожий на дощ. Прикриває гудіння й кліки навколо, але не прибирає їх" />
-                    <Slider Maximum="100" LargeChange="5" IsSnapToTickEnabled="True" Value="{Binding CalmLevel}" Visibility="{Binding CalmSound, Converter={StaticResource ShowIf}}" AutomationProperties.Name="Гучність фонового звуку" />
+                              ToolTip="Психоакустичне маскування в навушниках (як Фонові звуки Apple): прикриває гул вентиляторів, кліки й шум навколо" />
+                    <StackPanel Visibility="{Binding CalmSound, Converter={StaticResource ShowIf}}">
+                        <ItemsControl ItemsSource="{Binding CalmOptions}" Focusable="False" Margin="0,4,0,4">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <RadioButton Style="{StaticResource Option}" Height="36" Content="{Binding Name}" ToolTip="{Binding Hint}" AutomationProperties.Name="{Binding Name}"
+                                                 Command="{Binding DataContext.PickCalm, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Kind}">
+                                        <RadioButton.IsChecked>
+                                            <MultiBinding Converter="{StaticResource Same}" Mode="OneWay">
+                                                <Binding Path="Kind" /><Binding Path="DataContext.CalmKind" RelativeSource="{RelativeSource AncestorType=ItemsControl}" />
+                                            </MultiBinding>
+                                        </RadioButton.IsChecked>
+                                    </RadioButton>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Slider Maximum="100" LargeChange="5" IsSnapToTickEnabled="True" Value="{Binding CalmLevel}" AutomationProperties.Name="Гучність фонового звуку" />
+                        <CheckBox Margin="-12,2,-12,0" Height="36" Style="{StaticResource Switch}" Content="Тихіше під час медіа" IsChecked="{Binding CalmDuckWithMedia}"
+                                  ToolTip="Автоматично приглушує фоновий звук на 10 дБ, поки грає музика, відео, гра або дзвінок" />
+                    </StackPanel>
                     <TextBlock Style="{StaticResource Quiet}" Text="Чекає на навушники" Visibility="{Binding IsCalmWaiting, Converter={StaticResource ShowIf}}" />
                 </StackPanel>
             </Grid>
