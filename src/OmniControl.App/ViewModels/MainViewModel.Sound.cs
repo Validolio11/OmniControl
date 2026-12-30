@@ -61,6 +61,47 @@ public sealed partial class MainViewModel
     };
     public bool HasVoiceProblem => VoiceProblem.Length > 0;
 
+    public bool CalmSound
+    {
+        get => Settings.CalmSound;
+        set
+        {
+            if (value == Settings.CalmSound) return;
+            Settings.CalmSound = value;
+            _settingsService.Save();
+            OnPropertyChanged();
+            _ = FollowSoundAsync();
+        }
+    }
+
+    public int CalmLevel
+    {
+        get => Settings.CalmLevel;
+        set
+        {
+            Settings.CalmLevel = _audioPlugin.Calm.Level = Math.Clamp(value, 0, 100);
+            OnPropertyChanged();
+            SavePreferences();
+        }
+    }
+    /// <summary>It never plays out loud, only into headphones.</summary>
+    public bool IsCalmWaiting => CalmSound && _audioPlugin.Calm.OutputId == null;
+
+    /// <summary>Through the main output of Windows, so the equalizer passes it on as any other sound.</summary>
+    private async Task FollowCalmAsync()
+    {
+        _audioPlugin.Calm.Level = CalmLevel;
+        string? output = null;
+        if (CalmSound)
+        {
+            var now = await _audioPlugin.GetAudioEndpointsAsync();
+            if (now.FirstOrDefault(s => s is { IsCapture: false, IsDefault: true }) is { IsHeadphones: true } heard && IsUsable(heard))
+                output = _audioPlugin.Equalizer.CarrierId ?? heard.Id;
+        }
+        await _audioPlugin.Calm.FollowAsync(output);
+        OnPropertyChanged(nameof(IsCalmWaiting));
+    }
+
     private void BuildSound()
     {
         RaiseSound = new RelayCommand(async p => await MoveSoundAsync(p as string, -1));
@@ -148,6 +189,7 @@ public sealed partial class MainViewModel
                 StatusToast = ok ? $"{(isCapture ? "Мікрофон" : "Звук")}: {device.Name}" : $"Не вдалося перемкнути на «{device.Name}»";
             }
             await FollowVoiceAsync();
+            await FollowCalmAsync();
         }
         finally { _soundGate.Release(); }
         await RefreshAudioAsync();

@@ -972,6 +972,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             {
                 if (_hearsEqualizer) await _audioPlugin.Equalizer.TurnOffAsync();
                 _voiceState = await _audioPlugin.Voice.FollowAsync(null);
+                await _audioPlugin.Calm.FollowAsync(null);
             }
             if (enabled && _soundWatch != null) await FollowSoundAsync();
         }

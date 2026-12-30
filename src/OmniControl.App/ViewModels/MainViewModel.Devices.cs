@@ -216,7 +216,7 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(EqProblem));
         OnPropertyChanged(nameof(HasEqProblem));
         // Another silent output was chosen, perhaps the one the cleaned voice needs.
-        if (_soundWatch != null && CleanVoice && _eqCarrier != _audioPlugin.Equalizer.CarrierId)
+        if (_soundWatch != null && (CleanVoice || CalmSound) && _eqCarrier != _audioPlugin.Equalizer.CarrierId)
         {
             _eqCarrier = _audioPlugin.Equalizer.CarrierId;
             await FollowSoundAsync();

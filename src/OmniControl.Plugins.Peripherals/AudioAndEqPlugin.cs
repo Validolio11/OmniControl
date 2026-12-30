@@ -69,6 +69,8 @@ public sealed class AudioAndEqPlugin : IAudioPlugin
 
     /// <summary>Takes the noise out of the microphone for all programs.</summary>
     public VoiceCleaner Voice { get; } = new();
+    /// <summary>Covers the noise around the user.</summary>
+    public CalmSound Calm { get; } = new();
 
     public AudioAndEqPlugin() => _equalizer = new(() => Task.Run(() => new Equalizer { Reserved = () => Voice.CarrierId }).Result);
 
@@ -189,6 +191,7 @@ public sealed class AudioAndEqPlugin : IAudioPlugin
 
     public void Dispose()
     {
+        Calm.Dispose();
         Voice.Dispose();
         if (_equalizer.IsValueCreated) Equalizer.Dispose();
     }

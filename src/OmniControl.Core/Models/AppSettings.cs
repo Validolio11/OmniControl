@@ -64,6 +64,9 @@ public sealed class AppSettings
     public List<QueuedSound> SoundMicrophones { get; set; } = new();
     /// <summary>Programs get the microphone without noise.</summary>
     public bool CleanVoice { get; set; }
+    /// <summary>A soft sound in the headphones that covers the noise around, and its level from 0 to 100.</summary>
+    public bool CalmSound { get; set; }
+    public int CalmLevel { get; set; } = 35;
 
     public string SelectedAudioEqPreset { get; set; } = "flat";
     public double[] CustomEqGains { get; set; } = new double[10];

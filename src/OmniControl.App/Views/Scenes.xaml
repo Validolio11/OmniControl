@@ -549,8 +549,8 @@
                     </DockPanel>
                     <ItemsControl ItemsSource="{Binding Outputs}" ItemTemplate="{StaticResource SoundRow}" Focusable="False" Margin="0,6,0,0" AutomationProperties.Name="Черга динаміків" />
                     <DockPanel Margin="0,16,0,0" Visibility="{Binding HasMicrophones, Converter={StaticResource ShowIf}}">
-                        <CheckBox DockPanel.Dock="Right" Width="214" Height="40" Margin="0,0,-12,0" Style="{StaticResource Switch}" Content="Чистий голос" IsChecked="{Binding CleanVoice}"
-                                  ToolTip="Нейромережа прибирає вентилятори, клавіатуру й інший шум з вашого мікрофона. У програмі має бути вибрано типовий мікрофон або «Stereo Mix». Працює, поки ви слухаєте в навушниках" />
+                        <CheckBox DockPanel.Dock="Right" Width="214" Height="40" Margin="0,0,-12,0" Style="{StaticResource Switch}" Content="Чистий мікрофон" IsChecked="{Binding CleanVoice}"
+                                  ToolTip="Для тих, хто слухає вас: нейромережа прибирає вентилятори, клавіатуру й інший шум з вашого мікрофона. У програмі має бути вибрано типовий мікрофон або «Stereo Mix». Працює, поки ви слухаєте в навушниках" />
                         <TextBlock FontSize="20" FontWeight="SemiBold" Text="Мікрофони" VerticalAlignment="Center" ToolTip="Працює перший мікрофон, який під’єднано" />
                     </DockPanel>
                     <DockPanel Margin="0,4,0,4" Visibility="{Binding HasVoiceProblem, Converter={StaticResource ShowIf}}">
@@ -596,6 +596,11 @@
                         <Path Style="{StaticResource Icon}" Data="{StaticResource IWarn}" Stroke="{DynamicResource Warm}" VerticalAlignment="Top" Margin="0,2,10,0" />
                         <TextBlock Style="{StaticResource Quiet}" Text="{Binding EqProblem}" />
                     </DockPanel>
+                    <!-- For the user alone: covers the noise around -->
+                    <CheckBox Margin="-12,18,-12,0" Height="40" Style="{StaticResource Switch}" Tag="{StaticResource IWave}" Content="Фоновий звук" IsChecked="{Binding CalmSound}"
+                              ToolTip="Для вас: м’який рівний звук у навушниках, схожий на дощ. Прикриває гудіння й кліки навколо, але не прибирає їх" />
+                    <Slider Maximum="100" LargeChange="5" IsSnapToTickEnabled="True" Value="{Binding CalmLevel}" Visibility="{Binding CalmSound, Converter={StaticResource ShowIf}}" AutomationProperties.Name="Гучність фонового звуку" />
+                    <TextBlock Style="{StaticResource Quiet}" Text="Чекає на навушники" Visibility="{Binding IsCalmWaiting, Converter={StaticResource ShowIf}}" />
                 </StackPanel>
             </Grid>
         </ScrollViewer>
