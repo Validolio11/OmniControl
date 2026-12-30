@@ -184,13 +184,90 @@ public sealed class GraphicsTests
     {
         var (vm, _, _, _) = await StartAsync(0);
         int asked = 0;
-        vm.BatteryQuestion += ask => { if (ask) asked++; };
+        vm.BatteryQuestion += ask => { if (ask && !vm.IsPluggedAsk) asked++; };
         await vm.FollowGraphicsAsync(onBattery: false);
         for (int percent = 0; percent < 5; percent++) await vm.FollowGraphicsAsync(onBattery: true);
         Assert.Equal(1, asked);
         await vm.FollowGraphicsAsync(onBattery: false);
         await vm.FollowGraphicsAsync(onBattery: true);
         Assert.Equal(2, asked);
+    }
+
+    [Fact]
+    public async Task Charger_Plugged_AsksOnceAndChangesNothingItself()
+    {
+        var (vm, laptop, card, _) = await StartAsync(0);
+        int asked = 0;
+        vm.BatteryQuestion += ask => { if (ask && vm.IsPluggedAsk) asked++; };
+        await vm.FollowGraphicsAsync(onBattery: false); // it was there all the time
+        Assert.Equal(0, asked);
+        await vm.FollowGraphicsAsync(onBattery: true);
+        for (int percent = 0; percent < 5; percent++) await vm.FollowGraphicsAsync(onBattery: false);
+        Assert.Equal(1, asked);
+        Assert.Empty(laptop.Commands);
+        Assert.Equal(0, card.Restarts);
+    }
+
+    [Theory]
+    [InlineData(1, true, true, "Баланс і перезапуск", "Максимум")]
+    [InlineData(0, true, true, "Баланс", "Максимум і перезапуск")]
+    [InlineData(0, false, true, "Баланс", "Максимум і перезапуск")]
+    [InlineData(null, true, true, null, null)] // a laptop without the switch
+    [InlineData(0, true, false, null, null)]   // the user switched the care for the battery off
+    public async Task Charger_Plugged_SaysWhichChoiceRestarts(int? bios, bool hasCard, bool saves, string? balanced, string? most)
+    {
+        var (vm, _, _, settings) = await StartAsync(bios, (_, c) => c.IsPresent = hasCard);
+        settings.Current.SaveOnBattery = saves;
+        var asked = new List<bool>();
+        vm.BatteryQuestion += asked.Add;
+        await vm.AskAboutChargerAsync();
+        Assert.Equal(balanced != null, asked.Contains(true));
+        if (balanced != null) Assert.Equal((balanced, most, "Зарядку під’єднано"), (vm.BalancedAction, vm.MostAction, vm.AskTitle));
+    }
+
+    [Theory]
+    [InlineData(1, true, GraphicsMode.Nvidia, 0, "")]
+    [InlineData(0, true, GraphicsMode.Balanced, 0, "")]
+    [InlineData(1, true, GraphicsMode.Balanced, 1, "SetPEG2orSG2")]
+    [InlineData(0, true, GraphicsMode.Nvidia, 1, "SetPEG2orSG2")]
+    [InlineData(0, false, GraphicsMode.Balanced, 0, "SetNvPowerConfig")]
+    [InlineData(0, false, GraphicsMode.Nvidia, 1, "SetNvPowerConfig SetPEG2orSG2")]
+    public async Task Charger_Plugged_TheAnswerIsCarriedOut(int bios, bool hasCard, GraphicsMode to, int restarts, string sent)
+    {
+        var (vm, laptop, card, _) = await StartAsync(bios, (_, c) => c.IsPresent = hasCard);
+        var asked = new List<bool>();
+        vm.BatteryQuestion += asked.Add;
+        await vm.PickPluggedAsync(to);
+        Assert.Equal(sent, string.Join(' ', laptop.Commands));
+        Assert.Equal(restarts, card.Restarts);
+        Assert.False(Assert.Single(asked));
+        Assert.False(vm.IsGraphicsWaiting);
+    }
+
+    [Fact]
+    public async Task Charger_Plugged_TheCardIsBackBeforeTheQuestion()
+    {
+        var (vm, _, card, _) = await StartAsync(0);
+        await vm.FollowGraphicsAsync(onBattery: true);
+        await vm.AcceptBatteryAsync();
+        Assert.False(card.IsPresent);
+        bool? wasBack = null;
+        vm.BatteryQuestion += ask => { if (ask) wasBack = card.IsPresent; };
+        await vm.FollowGraphicsAsync(onBattery: false);
+        Assert.True(wasBack);
+    }
+
+    [Fact]
+    public async Task Charger_UnpluggedAgain_TakesTheOldQuestionAway()
+    {
+        var (vm, _, _, _) = await StartAsync(0, (_, c) => c.IsPresent = false); // the battery mode: nothing to ask without the charger
+        bool isShown = false;
+        vm.BatteryQuestion += ask => isShown = ask;
+        await vm.FollowGraphicsAsync(onBattery: true);
+        await vm.FollowGraphicsAsync(onBattery: false);
+        Assert.True(isShown);
+        await vm.FollowGraphicsAsync(onBattery: true);
+        Assert.False(isShown);
     }
 
     [Fact]

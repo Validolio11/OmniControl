@@ -40,6 +40,7 @@ public sealed partial class MainViewModel
         PickFanMode = Run(PickFanModeAsync);
         ApplyFans = Run(_ => ApplyFansAsync());
         AcceptBattery = Run(_ => AcceptBatteryAsync());
+        PickPlugged = Run(p => PickPluggedAsync(Enum.Parse<GraphicsMode>(p)));
         PickGraphics = Do(p => Draft(Enum.Parse<GraphicsMode>(p)));
         ApplyGraphics = Run(_ => SwitchGraphicsAsync());
         PickLimit = Run(p => ApplyBatteryLimitAsync(int.Parse(p)));

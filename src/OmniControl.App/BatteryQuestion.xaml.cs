@@ -5,7 +5,7 @@ using OmniControl.App.ViewModels;
 
 namespace OmniControl.App;
 
-/// <summary>Asks once after the charger was unplugged. It does not take the keyboard, and without an answer it goes away and changes nothing.</summary>
+/// <summary>Asks once after the charger was unplugged or came back. It does not take the keyboard, and without an answer it goes away and changes nothing.</summary>
 public partial class BatteryQuestion : Window
 {
     private const double Gap = 12;

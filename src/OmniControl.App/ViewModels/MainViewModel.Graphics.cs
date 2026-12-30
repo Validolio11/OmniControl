@@ -15,6 +15,7 @@ public sealed partial class MainViewModel
     public ICommand PickGraphics { get; private set; } = null!;
     public ICommand ApplyGraphics { get; private set; } = null!;
     public ICommand AcceptBattery { get; private set; } = null!;
+    public ICommand PickPlugged { get; private set; } = null!;
 
     /// <summary>How long the laptop and Windows get to follow. The first one is also what the BIOS guard needs to see that the power stayed.</summary>
     internal static TimeSpan BeforeRestart = TimeSpan.FromSeconds(3), CardStep = TimeSpan.FromSeconds(1);
@@ -136,23 +137,32 @@ public sealed partial class MainViewModel
         return false;
     }
 
-    // ===== Without the charger =====
+    // ===== The charger =====
 
-    /// <summary>The charger was unplugged: the window asks, nothing happens by itself. False takes the question away.</summary>
+    /// <summary>The charger was unplugged or is back: the window asks which mode to work in. False takes the question away.</summary>
     public event Action<bool>? BatteryQuestion;
     public string BatteryAsk { get; private set; } = "";
     public string BatteryAction { get; private set; } = "";
+    /// <summary>The question is the one of the charger that is back, with two modes to choose from.</summary>
+    public bool IsPluggedAsk { get; private set; }
+    public string AskTitle => IsPluggedAsk ? "Зарядку під’єднано" : "Зарядку від’єднано";
+    public string BalancedAction { get; private set; } = "";
+    public string MostAction { get; private set; } = "";
 
     private bool _wasOnBattery;
 
     /// <summary>Windows tells of the power also whenever the charge moves by a percent. The question belongs only to the plug.</summary>
     internal async Task FollowGraphicsAsync(bool onBattery)
     {
-        bool isUnplugged = onBattery && !_wasOnBattery;
+        bool isUnplugged = onBattery && !_wasOnBattery, isPlugged = !onBattery && _wasOnBattery;
         _wasOnBattery = onBattery;
+        // The question of the other plug has no meaning any more.
+        if (isUnplugged || isPlugged) BatteryQuestion?.Invoke(false);
         if (isUnplugged) await AskAboutBatteryAsync();
         if (!onBattery) await ChargerIsBackAsync();
         await FollowHertzAsync(onBattery);
+        // The card needed seconds to come back, and the charger may be gone again.
+        if (isPlugged && !_wasOnBattery) await AskAboutChargerAsync();
     }
 
     internal async Task AskAboutBatteryAsync()
@@ -164,9 +174,33 @@ public sealed partial class MainViewModel
             ? "Монітор на HDMI працює через NVIDIA, тому вимкнути її зараз не можна. Від’єднайте його або перемкніть на USB-C, а тоді натисніть «Перейти»."
             : "Перейти в режим «Батарея»? NVIDIA вимкнеться одразу, без перезапуску, і ввімкнеться із зарядкою.";
         BatteryAction = mode == GraphicsMode.Nvidia ? "Перезапустити" : "Перейти";
-        OnPropertyChanged(nameof(BatteryAsk));
-        OnPropertyChanged(nameof(BatteryAction));
+        ShowQuestion(isPlugged: false);
+    }
+
+    /// <summary>With the charger there is power for everything, so the user says how much of it to use. Without an answer the mode stays.</summary>
+    internal async Task AskAboutChargerAsync()
+    {
+        if (!SaveOnBattery || await _gigabytePlugin.GetGraphicsAsync() is not { } mode) return;
+        bool isMost = mode == GraphicsMode.Nvidia;
+        BatteryAsk = "«Баланс»: NVIDIA вмикається лише для ігор і важких програм. «Максимум»: висока продуктивність, NVIDIA працює постійно. "
+            + $"Щоб перейти на «{(isMost ? "Баланс" : "Максимум")}», потрібен перезапуск, тож спершу збережіть роботу.";
+        (BalancedAction, MostAction) = isMost ? ("Баланс і перезапуск", "Максимум") : ("Баланс", "Максимум і перезапуск");
+        ShowQuestion(isPlugged: true);
+    }
+
+    private void ShowQuestion(bool isPlugged)
+    {
+        IsPluggedAsk = isPlugged;
+        foreach (var name in new[] { nameof(IsPluggedAsk), nameof(AskTitle), nameof(BatteryAsk), nameof(BatteryAction), nameof(BalancedAction), nameof(MostAction) }) OnPropertyChanged(name);
         BatteryQuestion?.Invoke(true);
+    }
+
+    /// <summary>The mode that is on already is a choice as well: then nothing happens.</summary>
+    internal async Task PickPluggedAsync(GraphicsMode mode)
+    {
+        BatteryQuestion?.Invoke(false);
+        _graphicsDraft = mode;
+        await SwitchGraphicsAsync();
     }
 
     internal async Task AcceptBatteryAsync()

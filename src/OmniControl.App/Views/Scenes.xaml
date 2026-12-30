@@ -43,11 +43,11 @@
 
                 <!-- Which card works stands in the opening of the ring. Choosing only prepares it, the button carries it out -->
                 <UniformGrid Canvas.Left="300" Canvas.Top="404" Width="360" Height="84" Rows="1" Visibility="{Binding HasGraphics, Converter={StaticResource ShowIf}}">
-                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IGpu}" Content="NVIDIA" ToolTip="Екран ноутбука працює через NVIDIA: найбільше кадрів в іграх, найменше часу без зарядки. Перемикається перезапуском" ToolTipService.InitialShowDelay="600"
+                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IGpu}" Content="Максимум" ToolTip="Висока продуктивність: екран ноутбука працює через NVIDIA. Найбільше кадрів в іграх, найменше часу без зарядки. Перемикається перезапуском" ToolTipService.InitialShowDelay="600"
                                  Command="{Binding PickGraphics}" CommandParameter="Nvidia" IsChecked="{Binding GraphicsView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Nvidia}" />
-                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IBalance}" Content="Баланс" ToolTip="Екран працює через Intel, NVIDIA вмикається для ігор і важких програм. З режиму NVIDIA перемикається перезапуском" ToolTipService.InitialShowDelay="600"
+                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IBalance}" Content="Баланс" ToolTip="Екран працює через Intel, NVIDIA вмикається для ігор і важких програм. З «Максимуму» перемикається перезапуском" ToolTipService.InitialShowDelay="600"
                                  Command="{Binding PickGraphics}" CommandParameter="Balanced" IsChecked="{Binding GraphicsView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Balanced}" />
-                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IBattery}" Content="Батарея" ToolTip="NVIDIA вимкнено зовсім, без зарядки екран 60 Гц. Монітор працює лише через USB-C, не через HDMI. З «Балансу» вмикається одразу, з режиму NVIDIA після перезапуску" ToolTipService.InitialShowDelay="600"
+                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IBattery}" Content="Батарея" ToolTip="NVIDIA вимкнено зовсім, без зарядки екран 60 Гц. Монітор працює лише через USB-C, не через HDMI. З «Балансу» вмикається одразу, з «Максимуму» після перезапуску" ToolTipService.InitialShowDelay="600"
                                  Command="{Binding PickGraphics}" CommandParameter="Saving" IsChecked="{Binding GraphicsView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Saving}" />
                 </UniformGrid>
                 <Button Canvas.Left="750" Canvas.Top="426" Width="210" Height="44" Style="{StaticResource Primary}" Content="{Binding GraphicsAction}" Command="{Binding ApplyGraphics}"
@@ -158,7 +158,7 @@
                     <TextBlock Style="{StaticResource Number}" HorizontalAlignment="Right" Text="{Binding BatteryChargeLimit, StringFormat={}{0}%}" /><TextBlock Style="{StaticResource Unit}" HorizontalAlignment="Right" Text="Ліміт заряду" />
                 </StackPanel>
                 <CheckBox Canvas.Left="0" Canvas.Top="408" Width="270" Style="{StaticResource Switch}" Tag="{StaticResource ILeaf}" Content="Економія" IsChecked="{Binding SaveOnBattery}"
-                          ToolTip="Без зарядки: тихий режим, процесор без прискорення, енергозбереження Windows, клавіші ледь світяться. Програма запропонує вимкнути NVIDIA. Із зарядкою все повертається" />
+                          ToolTip="Без зарядки: тихий режим, процесор без прискорення, енергозбереження Windows, клавіші ледь світяться. Програма запропонує вимкнути NVIDIA, а із зарядкою запитає: «Баланс» чи «Максимум». Із зарядкою все повертається" />
                 <CheckBox Canvas.Left="690" Canvas.Top="408" Width="270" Style="{StaticResource Switch}" Tag="{StaticResource IMouse}" Content="Заряд пристроїв" IsChecked="{Binding WarnAboutCharge}"
                           ToolTip="Попереджати, коли в миші чи навушниках лишається 20% і 10%" />
             </Canvas>

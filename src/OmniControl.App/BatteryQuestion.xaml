@@ -1,7 +1,7 @@
 <Window x:Class="OmniControl.App.BatteryQuestion"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="OmniControl: зарядку від’єднано" Width="400" SizeToContent="Height" ResizeMode="NoResize" WindowStyle="None"
+        Title="{Binding AskTitle, StringFormat=OmniControl: {0}}" Width="400" SizeToContent="Height" ResizeMode="NoResize" WindowStyle="None"
         ShowInTaskbar="False" Topmost="True" ShowActivated="False"
         Background="{DynamicResource WindowFill}" Foreground="{DynamicResource Ink}"
         FontFamily="Bahnschrift, Segoe UI" FontSize="15" Language="uk-UA"
@@ -10,11 +10,16 @@
         <StackPanel>
             <Rectangle Height="2" Fill="{DynamicResource Accent}" />
             <StackPanel Margin="24,20,24,20">
-                <TextBlock FontSize="24" FontWeight="SemiBold" Text="Зарядку від’єднано" />
+                <TextBlock FontSize="24" FontWeight="SemiBold" Text="{Binding AskTitle}" />
                 <TextBlock Margin="0,8,0,20" TextWrapping="Wrap" LineHeight="21" Foreground="{DynamicResource Soft}" Text="{Binding BatteryAsk}" />
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Visibility="{Binding IsPluggedAsk, Converter={StaticResource HideIf}}">
                     <Button Height="40" MinWidth="120" Content="Не зараз" Click="Later_Click" />
                     <Button Height="40" MinWidth="150" Margin="8,0,0,0" Style="{StaticResource Primary}" Content="{Binding BatteryAction}" Command="{Binding AcceptBattery}" />
+                </StackPanel>
+                <!-- One of the two is what works now, so there is no "not now" -->
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Visibility="{Binding IsPluggedAsk, Converter={StaticResource ShowIf}}">
+                    <Button Height="40" MinWidth="120" Content="{Binding BalancedAction}" Command="{Binding PickPlugged}" CommandParameter="Balanced" />
+                    <Button Height="40" MinWidth="120" Margin="8,0,0,0" Style="{StaticResource Primary}" Content="{Binding MostAction}" Command="{Binding PickPlugged}" CommandParameter="Nvidia" />
                 </StackPanel>
             </StackPanel>
         </StackPanel>
