@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\OmniControl.App\OmniControl.App.csproj" />
+    <ProjectReference Include="..\src\OmniControl.Core\OmniControl.Core.csproj" />
+    <ProjectReference Include="..\src\OmniControl.Plugins.Gigabyte\OmniControl.Plugins.Gigabyte.csproj" />
+    <ProjectReference Include="..\src\OmniControl.Plugins.HardwareGeneric\OmniControl.Plugins.HardwareGeneric.csproj" />
+    <ProjectReference Include="..\src\OmniControl.Plugins.Peripherals\OmniControl.Plugins.Peripherals.csproj" />
+    <ProjectReference Include="..\src\OmniControl.Plugins.Rgb\OmniControl.Plugins.Rgb.csproj" />
+    <ProjectReference Include="..\src\OmniControl.Plugins.Drivers\OmniControl.Plugins.Drivers.csproj" />
+  </ItemGroup>
+</Project>

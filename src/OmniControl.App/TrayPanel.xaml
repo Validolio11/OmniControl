@@ -1,0 +1,60 @@
+<Window x:Class="OmniControl.App.TrayPanel"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="clr-namespace:OmniControl.App.Controls"
+        Title="OmniControl: швидка панель" Width="360" SizeToContent="Height" ResizeMode="NoResize" WindowStyle="None"
+        ShowInTaskbar="False" Topmost="True" ShowActivated="True"
+        Background="{DynamicResource WindowFill}" Foreground="{DynamicResource Ink}"
+        FontFamily="Bahnschrift, Segoe UI" FontSize="14" Language="uk-UA"
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+    <Border BorderBrush="{DynamicResource Track}" BorderThickness="1">
+        <StackPanel>
+            <Rectangle Height="2" Fill="{DynamicResource Accent}" />
+            <!-- A small cockpit: temperature in the ring, the rest beside it -->
+            <Canvas Width="320" Height="262" Margin="0,16,0,0">
+                <Path Style="{StaticResource Leader}" Data="M58 40H84L96 52" />
+                <Path Style="{StaticResource Leader}" Data="M262 40H236L224 52" />
+                <ui:Gauge Canvas.Left="66" Canvas.Top="4" Width="188" Height="188" Thickness="16" Value="{Binding Cpu.Temp}" Minimum="30" Maximum="100" WarmFrom="75" HotFrom="90" />
+                <ui:Gauge Canvas.Left="90" Canvas.Top="28" Width="140" Height="140" Thickness="6" Segments="4" Value="{Binding ProfileLevel}" Maximum="4" Fill="{DynamicResource Accent}" />
+                <TextBlock Canvas.Left="66" Canvas.Top="66" Width="196" TextAlignment="Center" FontSize="50" FontWeight="SemiBold" Text="{Binding Cpu.TempText}" Foreground="{Binding Cpu.Tone, Converter={StaticResource ToneBrush}}" />
+                <Path Canvas.Left="150" Canvas.Top="130" Width="20" Height="20" Stretch="Uniform" Style="{StaticResource Icon}" Data="{StaticResource ICpu}" Stroke="{DynamicResource Soft}" />
+                <StackPanel ToolTip="Відеокарта"><TextBlock FontSize="26" FontWeight="SemiBold" Text="{Binding Gpu.TempText}" Foreground="{Binding Gpu.Tone, Converter={StaticResource ToneBrush}}" /><Path HorizontalAlignment="Left" Margin="0,6,0,0" Style="{StaticResource Icon}" Data="{StaticResource IGpu}" Stroke="{DynamicResource Soft}" /></StackPanel>
+                <StackPanel Canvas.Right="0" ToolTip="Вентилятори"><TextBlock FontSize="26" FontWeight="SemiBold" HorizontalAlignment="Right" Text="{Binding FanDutyText}" /><Path HorizontalAlignment="Right" Margin="0,6,0,0" Style="{StaticResource Icon}" Data="{StaticResource IFan}" Stroke="{DynamicResource Soft}" /></StackPanel>
+                <UniformGrid Canvas.Top="182" Width="320" Height="80" Rows="1">
+                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource ILeaf}" Content="Тихий" Command="{Binding PickProfile}" CommandParameter="Silent" IsChecked="{Binding ActiveProfile, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Silent}" />
+                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IBalance}" Content="Баланс" Command="{Binding PickProfile}" CommandParameter="Balanced" IsChecked="{Binding ActiveProfile, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Balanced}" />
+                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IGame}" Content="Ігровий" Command="{Binding PickProfile}" CommandParameter="Performance" IsChecked="{Binding ActiveProfile, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Performance}" />
+                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IBolt}" Content="Турбо" Command="{Binding PickProfile}" CommandParameter="Turbo" IsChecked="{Binding ActiveProfile, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Turbo}" />
+                </UniformGrid>
+            </Canvas>
+
+            <!-- Volume and keyboard light -->
+            <StackPanel Margin="16,10">
+                <DockPanel Height="40" DataContext="{Binding MainOutput}">
+                    <DockPanel.Style>
+                        <Style TargetType="DockPanel">
+                            <Style.Triggers><DataTrigger Binding="{Binding}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
+                        </Style>
+                    </DockPanel.Style>
+                    <Button Style="{StaticResource IconButton}" Width="32" Height="32" Tag="{Binding MuteIcon}" Command="{Binding DataContext.ToggleMute, RelativeSource={RelativeSource AncestorType=Window}}"
+                            CommandParameter="{Binding Id}" ToolTip="{Binding Name}" AutomationProperties.Name="Вимкнути або ввімкнути звук" />
+                    <TextBlock DockPanel.Dock="Right" Width="48" TextAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Volume, StringFormat={}{0}%}" />
+                    <Slider Maximum="100" LargeChange="5" IsSnapToTickEnabled="True" Margin="8,0,0,0" VerticalAlignment="Center" Value="{Binding Volume}" AutomationProperties.Name="Гучність" />
+                </DockPanel>
+                <DockPanel Height="40" ToolTip="Підсвітка клавіатури" ToolTipService.InitialShowDelay="900">
+                    <Button Style="{StaticResource IconButton}" Width="32" Height="32" Tag="{StaticResource ILight}" Command="{Binding ToggleLights}" ToolTip="Вимкнути або ввімкнути підсвітку" AutomationProperties.Name="Вимкнути або ввімкнути підсвітку" />
+                    <TextBlock DockPanel.Dock="Right" Width="48" TextAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding QuickBrightness, Mode=OneWay, StringFormat={}{0}%}" />
+                    <Slider Maximum="100" LargeChange="10" IsSnapToTickEnabled="True" Margin="8,0,0,0" VerticalAlignment="Center" Value="{Binding QuickBrightness}" AutomationProperties.Name="Яскравість клавіатури" />
+                </DockPanel>
+            </StackPanel>
+
+            <!-- Battery and the way to the full list -->
+            <DockPanel Margin="24,0,8,8" Height="44">
+                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Tag="{StaticResource IBalance}" Click="Open_Click" ToolTip="Відкрити OmniControl" AutomationProperties.Name="Відкрити OmniControl" />
+                <ui:BatteryBar Width="58" Height="22" Percent="{Binding Snapshot.BatteryPercent, TargetNullValue=0}" Limit="{Binding BatteryChargeLimit}" />
+                <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding BatteryText}" />
+                <Path HorizontalAlignment="Left" Style="{StaticResource Icon}" Data="{StaticResource IBolt}" Margin="8,0,0,0" Stroke="{DynamicResource Data}" Visibility="{Binding IsCharging, Converter={StaticResource ShowIf}}" />
+            </DockPanel>
+        </StackPanel>
+    </Border>
+</Window>

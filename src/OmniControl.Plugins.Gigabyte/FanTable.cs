@@ -1,0 +1,88 @@
+using OmniControl.Core.Models;
+
+namespace OmniControl.Plugins.Gigabyte;
+
+/// <summary>
+/// A curve as the laptop keeps it: fifteen steps, each with the temperature it begins at and a speed from 0 to 229.
+/// The first one begins at zero and holds for a cold laptop. An AORUS 16X came with
+/// 0:57 50:68 53:80 56:91 59:103 62:114 65:125 68:137 71:148 74:160 77:171 80:183 83:194 86:206 89:229.
+/// </summary>
+public static class FanTable
+{
+    public const int Steps = 15;
+    public const double FullSpeed = 229;
+
+    /// <summary>
+    /// Quiet, but never still: a fan that stops and starts again is heard more than one that turns slowly all the time.
+    /// It stays low while the laptop is only warm and is at full speed well before the processor has to slow down.
+    /// </summary>
+    public static readonly IReadOnlyList<FanCurvePoint> Quiet = new FanCurvePoint[]
+    {
+        new(66, 23), new(75, 27), new(80, 34), new(84, 52), new(87, 74), new(90, 100)
+    };
+
+    // Measured with the microphone of an AORUS 16X, from 500 to 3000 Hz, compared with 22%: 30% +4 dB, 38% +15, 48% +15, 60% +18,
+    // 78% +24, 100% +28. Up to 30% the fans are hardly heard, and at 38% they suddenly are, so the calm modes stay below that
+    // up to 76 degrees. Opening a program takes the processor from 60 to 80 for a second or two, and that must not be heard. All
+    // the steps of the laptop then lie close together above it, so real heat raises the fans gradually.
+
+    /// <summary>Hardly heard in ordinary work, with more air than the quiet one as soon as the laptop is warm.</summary>
+    public static readonly IReadOnlyList<FanCurvePoint> Balance = new FanCurvePoint[]
+    {
+        new(66, 27), new(76, 30), new(80, 40), new(84, 58), new(87, 78), new(90, 100)
+    };
+
+    /// <summary>
+    /// A little more air than the balance and half of the way still above it. With the graphics card at its full 120 W the balance held
+    /// 78 degrees at 45%, and a stronger curve 72 degrees at 67%, which was too loud for the user; this one settles between them.
+    /// </summary>
+    public static readonly IReadOnlyList<FanCurvePoint> Game = new FanCurvePoint[]
+    {
+        new(55, 36), new(66, 42), new(73, 50), new(77, 60), new(81, 74), new(85, 90), new(88, 100)
+    };
+
+    /// <summary>Nearly everything from the beginning and everything while it is hot.</summary>
+    public static readonly IReadOnlyList<FanCurvePoint> Most = new FanCurvePoint[]
+    {
+        new(45, 85), new(60, 90), new(72, 96), new(78, 100), new(90, 100)
+    };
+
+    public static IReadOnlyList<FanCurvePoint> For(PerformanceProfile profile) => profile switch
+    {
+        PerformanceProfile.Silent => Quiet,
+        PerformanceProfile.Performance => Game,
+        PerformanceProfile.Turbo => Most,
+        _ => Balance
+    };
+
+    /// <summary>All fifteen steps are filled, or the laptop would go on with old ones behind the new.</summary>
+    public static IReadOnlyList<(byte Temperature, byte Speed)> Fill(IReadOnlyList<FanCurvePoint> points)
+    {
+        var line = points.OrderBy(p => p.TemperatureC).ToList();
+        double from = Math.Clamp(line[0].TemperatureC, 30, 80) + 1, to = Math.Clamp(line[^1].TemperatureC, from + Steps, 100);
+        var table = new List<(byte Temperature, byte Speed)>();
+        double highest = 0;
+        for (int i = 0; i < Steps; i++)
+        {
+            double at = i == 0 ? 0 : Math.Round(from + (to - from) * (i - 1) / (Steps - 2));
+            // More heat never means less air.
+            highest = Math.Max(highest, Math.Clamp(DutyAt(line, at), 0, 100));
+            // Whatever was drawn, a very hot laptop gets everything.
+            double duty = i == Steps - 1 && to >= 90 ? 100 : highest;
+            table.Add(((byte)at, (byte)Math.Round(duty * FullSpeed / 100)));
+        }
+        return table;
+    }
+
+    private static double DutyAt(IReadOnlyList<FanCurvePoint> line, double temperature)
+    {
+        for (int i = 1; i < line.Count; i++)
+        {
+            var (a, b) = (line[i - 1], line[i]);
+            if (temperature > b.TemperatureC) continue;
+            if (temperature <= a.TemperatureC || b.TemperatureC == a.TemperatureC) return a.DutyPercent;
+            return a.DutyPercent + (b.DutyPercent - a.DutyPercent) * (temperature - a.TemperatureC) / (b.TemperatureC - a.TemperatureC);
+        }
+        return line[^1].DutyPercent;
+    }
+}

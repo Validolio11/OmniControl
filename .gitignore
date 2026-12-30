@@ -1,0 +1,13 @@
+# Built files
+bin/
+obj/
+publish/
+release/
+preview/
+*.user
+.vs/
+
+# Kept only on this computer: old versions, power settings, firmware and videos
+backup/
+*.MOV
+*.mov

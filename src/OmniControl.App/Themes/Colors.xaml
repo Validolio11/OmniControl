@@ -1,0 +1,18 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Accent marks what is chosen and the main action. Data draws readings.
+         A red reading therefore always means Hot, never "selected". -->
+    <SolidColorBrush x:Key="WindowFill" Color="#0B0C0E" />
+    <SolidColorBrush x:Key="ControlFill" Color="#20242A" />
+    <SolidColorBrush x:Key="Line" Color="#2A2E34" />
+    <SolidColorBrush x:Key="Track" Color="#30353C" />
+    <SolidColorBrush x:Key="Edge" Color="#7C848E" />
+    <SolidColorBrush x:Key="Ink" Color="#F4F5F6" />
+    <SolidColorBrush x:Key="Soft" Color="#A9B0B8" />
+    <SolidColorBrush x:Key="Data" Color="#E3E7EB" />
+    <SolidColorBrush x:Key="Accent" Color="#E0102A" />
+    <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="AccentSoft" Color="#40E0102A" />
+    <SolidColorBrush x:Key="Warm" Color="#FFB020" />
+    <SolidColorBrush x:Key="Hot" Color="#FF4655" />
+</ResourceDictionary>

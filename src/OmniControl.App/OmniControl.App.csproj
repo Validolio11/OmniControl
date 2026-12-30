@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>OmniControl</AssemblyName>
+    <RootNamespace>OmniControl.App</RootNamespace>
+    <StartupObject>OmniControl.App.Program</StartupObject>
+    <Version>1.31.0</Version>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+    <Authors>OmniControl</Authors>
+    <Description>Lightweight modular hardware, cooling, RGB, peripheral, and driver control hub for Windows.</Description>
+    <ApplicationIcon>Assets\OmniControl.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets\OmniControl.ico" />
+    <Resource Include="Assets\OmniControl.png" />
+    <Resource Include="Assets\Devices\*.png" />
+    <InternalsVisibleTo Include="OmniControl.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\OmniControl.Core\OmniControl.Core.csproj" />
+    <ProjectReference Include="..\OmniControl.Plugins.Gigabyte\OmniControl.Plugins.Gigabyte.csproj" />
+    <ProjectReference Include="..\OmniControl.Plugins.HardwareGeneric\OmniControl.Plugins.HardwareGeneric.csproj" />
+    <ProjectReference Include="..\OmniControl.Plugins.Peripherals\OmniControl.Plugins.Peripherals.csproj" />
+    <ProjectReference Include="..\OmniControl.Plugins.Rgb\OmniControl.Plugins.Rgb.csproj" />
+    <ProjectReference Include="..\OmniControl.Plugins.Drivers\OmniControl.Plugins.Drivers.csproj" />
+  </ItemGroup>
+</Project>

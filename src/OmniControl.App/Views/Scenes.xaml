@@ -1,0 +1,1066 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:ui="clr-namespace:OmniControl.App.Controls" xmlns:vm="clr-namespace:OmniControl.App.ViewModels">
+    <!--
+        One template per scene. The host passes MainViewModel through its Tag.
+        Nothing sits in a panel or a tile: the main thing is in the middle, the rest stands free around it.
+        Dial scenes share one 960 by 500 canvas, so the ring never jumps when the scene changes.
+    -->
+
+    <!-- ===== Free-standing reading: number, small drawing, name ===== -->
+    <Style x:Key="Number" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="46" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style x:Key="Unit" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource Soft}" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="Margin" Value="0,4,0,0" />
+    </Style>
+    <Style x:Key="Leader" TargetType="Path">
+        <Setter Property="Stroke" Value="{DynamicResource Track}" />
+        <Setter Property="StrokeThickness" Value="1.5" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
+
+    <!-- ===== Cockpit ===== -->
+    <DataTemplate x:Key="Scene.home">
+        <Viewbox Margin="24,0" DataContext="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContentControl}}">
+            <Canvas Width="960" Height="500">
+                <Path Style="{StaticResource Leader}" Data="M190 92H262L300 130" />
+                <Path Style="{StaticResource Leader}" Data="M190 322H250L286 290" />
+                <Path Style="{StaticResource Leader}" Data="M770 92H698L660 130" />
+                <Path Style="{StaticResource Leader}" Data="M770 322H710L674 290" />
+
+                <ui:Gauge Canvas.Left="270" Canvas.Top="10" Width="420" Height="420" Thickness="30" Value="{Binding Cpu.Temp}" Minimum="30" Maximum="100" WarmFrom="75" HotFrom="90" />
+                <ui:Gauge Canvas.Left="316" Canvas.Top="56" Width="328" Height="328" Thickness="10" Segments="4" Value="{Binding ProfileLevel}" Maximum="4" Fill="{DynamicResource Accent}" />
+                <Button Canvas.Left="370" Canvas.Top="120" Width="220" Height="200" Style="{StaticResource Bare}" Command="{Binding OpenScene}" CommandParameter="cpu" ToolTip="{Binding CpuName}" AutomationProperties.Name="Процесор">
+                    <StackPanel>
+                        <TextBlock HorizontalAlignment="Center" FontSize="108" FontWeight="SemiBold" Text="{Binding Cpu.TempText}" Foreground="{Binding Cpu.Tone, Converter={StaticResource ToneBrush}}" Margin="16,0,0,0" />
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource ICpu}" Width="24" Height="24" Stretch="Uniform" Stroke="{DynamicResource Soft}" />
+                    </StackPanel>
+                </Button>
+
+                <!-- The profile stands in the opening of the ring -->
+                <UniformGrid Canvas.Left="300" Canvas.Top="404" Width="360" Height="84" Rows="1">
+                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource ILeaf}" Content="Тихий" Command="{Binding PickProfile}" CommandParameter="Silent" IsChecked="{Binding ActiveProfile, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Silent}" />
+                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IBalance}" Content="Баланс" Command="{Binding PickProfile}" CommandParameter="Balanced" IsChecked="{Binding ActiveProfile, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Balanced}" />
+                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IGame}" Content="Ігровий" Command="{Binding PickProfile}" CommandParameter="Performance" IsChecked="{Binding ActiveProfile, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Performance}" />
+                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IBolt}" Content="Турбо" Command="{Binding PickProfile}" CommandParameter="Turbo" IsChecked="{Binding ActiveProfile, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Turbo}" />
+                </UniformGrid>
+
+                <Button Canvas.Left="0" Canvas.Top="40" Width="190" Style="{StaticResource Bare}" Command="{Binding OpenScene}" CommandParameter="gpu" ToolTip="{Binding GpuName}" AutomationProperties.Name="Відеокарта">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource Number}" Text="{Binding Gpu.TempText}" Foreground="{Binding Gpu.Tone, Converter={StaticResource ToneBrush}}" />
+                        <ui:TrendChart Samples="{Binding Gpu.Samples}" IsCompact="True" Height="38" Margin="0,2" />
+                        <TextBlock Style="{StaticResource Unit}" Text="Відеокарта" />
+                    </StackPanel>
+                </Button>
+                <Button Canvas.Left="0" Canvas.Top="270" Width="190" Style="{StaticResource Bare}" Command="{Binding OpenScene}" CommandParameter="fans" AutomationProperties.Name="Вентилятори">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource Number}" Text="{Binding FanDutyText}" />
+                        <ui:LevelBar Percent="{Binding FanDuty, TargetNullValue=0}" Height="16" Margin="0,12" />
+                        <TextBlock Style="{StaticResource Unit}" Text="Вентилятори" />
+                    </StackPanel>
+                </Button>
+                <Button Canvas.Left="770" Canvas.Top="40" Width="190" Style="{StaticResource Bare}" Command="{Binding OpenScene}" CommandParameter="battery" AutomationProperties.Name="Батарея">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Path Style="{StaticResource Icon}" Data="{StaticResource IBolt}" Width="22" Height="22" Stretch="Uniform" Margin="0,6,10,0" Visibility="{Binding IsCharging, Converter={StaticResource ShowIf}}" />
+                            <TextBlock Style="{StaticResource Number}" Text="{Binding BatteryText}" Foreground="{Binding BatteryTone, Converter={StaticResource ToneBrush}}" />
+                        </StackPanel>
+                        <ui:BatteryBar Percent="{Binding Snapshot.BatteryPercent, TargetNullValue=0}" Limit="{Binding BatteryChargeLimit}" Width="96" Height="34" HorizontalAlignment="Right" Margin="0,4" />
+                        <TextBlock Style="{StaticResource Unit}" Text="Батарея" HorizontalAlignment="Right" />
+                    </StackPanel>
+                </Button>
+                <Button Canvas.Left="770" Canvas.Top="270" Width="190" Style="{StaticResource Bare}" Command="{Binding OpenScene}" CommandParameter="memory" AutomationProperties.Name="Пам’ять">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource Number}" Text="{Binding MemoryText}" HorizontalAlignment="Right" Foreground="{Binding MemoryTone, Converter={StaticResource ToneBrush}}" />
+                        <ui:LevelBar Percent="{Binding MemoryPercent, TargetNullValue=0}" Tone="{Binding MemoryTone}" Height="16" Margin="0,12" />
+                        <TextBlock Style="{StaticResource Unit}" Text="Пам’ять" HorizontalAlignment="Right" />
+                    </StackPanel>
+                </Button>
+            </Canvas>
+        </Viewbox>
+    </DataTemplate>
+
+    <!-- ===== Processor and graphics card ===== -->
+    <DataTemplate x:Key="Thermal">
+        <Canvas Width="960" Height="500">
+            <Path Style="{StaticResource Leader}" Data="M150 92H290L330 120" />
+            <Path Style="{StaticResource Leader}" Data="M150 252H300L332 232" />
+            <Path Style="{StaticResource Leader}" Data="M810 92H670L630 120" />
+            <Path Style="{StaticResource Leader}" Data="M810 252H660L628 232" Visibility="{Binding HasMux, Converter={StaticResource ShowIf}}" />
+            <ui:Gauge Canvas.Left="315" Canvas.Top="4" Width="330" Height="330" Thickness="26" Value="{Binding Temp}" Minimum="30" Maximum="100" WarmFrom="75" HotFrom="90" />
+            <ui:Gauge Canvas.Left="354" Canvas.Top="43" Width="252" Height="252" Thickness="10" Value="{Binding Load}" />
+            <TextBlock Canvas.Left="354" Canvas.Top="104" Width="268" TextAlignment="Center" FontSize="92" FontWeight="SemiBold" Text="{Binding TempText}" Foreground="{Binding Tone, Converter={StaticResource ToneBrush}}" />
+            <StackPanel Canvas.Left="0" Canvas.Top="50" Width="170"><TextBlock Style="{StaticResource Number}" Text="{Binding LoadText}" /><TextBlock Style="{StaticResource Unit}" Text="Навантаження" /></StackPanel>
+            <StackPanel Canvas.Left="0" Canvas.Top="210" Width="170"><TextBlock Style="{StaticResource Number}" Text="{Binding PowerText}" /><TextBlock Style="{StaticResource Unit}" Text="Ват" /></StackPanel>
+            <StackPanel Canvas.Left="790" Canvas.Top="50" Width="170"><TextBlock Style="{StaticResource Number}" HorizontalAlignment="Right" Text="{Binding PeakText}" /><TextBlock Style="{StaticResource Unit}" HorizontalAlignment="Right" Text="Найвище" /></StackPanel>
+            <StackPanel Canvas.Left="760" Canvas.Top="222" Width="200" Visibility="{Binding HasMux, Converter={StaticResource ShowIf}}">
+                <Path Style="{StaticResource Icon}" Data="{StaticResource ILaptop}" Width="30" Height="30" Stretch="Uniform" StrokeThickness="2" HorizontalAlignment="Right" />
+                <TextBlock Style="{StaticResource Unit}" HorizontalAlignment="Right" Text="{Binding Mux}" ToolTip="GPU MUX" />
+            </StackPanel>
+            <ui:TrendChart Canvas.Left="0" Canvas.Top="342" Width="960" Height="158" Samples="{Binding Samples}" />
+        </Canvas>
+    </DataTemplate>
+    <DataTemplate x:Key="Scene.cpu">
+        <Viewbox Margin="24,0" ToolTip="{Binding Tag.CpuName, RelativeSource={RelativeSource AncestorType=ContentControl}}" ToolTipService.InitialShowDelay="1500">
+            <ContentPresenter Content="{Binding Tag.Cpu, RelativeSource={RelativeSource AncestorType=ContentControl}}" ContentTemplate="{StaticResource Thermal}" />
+        </Viewbox>
+    </DataTemplate>
+    <DataTemplate x:Key="Scene.gpu">
+        <Viewbox Margin="24,0" ToolTip="{Binding Tag.GpuName, RelativeSource={RelativeSource AncestorType=ContentControl}}" ToolTipService.InitialShowDelay="1500">
+            <ContentPresenter Content="{Binding Tag.Gpu, RelativeSource={RelativeSource AncestorType=ContentControl}}" ContentTemplate="{StaticResource Thermal}" />
+        </Viewbox>
+    </DataTemplate>
+
+    <!-- ===== Memory ===== -->
+    <DataTemplate x:Key="Scene.memory">
+        <Viewbox Margin="24,0" DataContext="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContentControl}}">
+            <Canvas Width="960" Height="500">
+                <Path Style="{StaticResource Leader}" Data="M150 232H270" />
+                <Path Style="{StaticResource Leader}" Data="M810 232H690" />
+                <ui:Gauge Canvas.Left="270" Canvas.Top="30" Width="420" Height="420" Thickness="30" Value="{Binding MemoryPercent}" WarmFrom="80" HotFrom="95" />
+                <TextBlock Canvas.Left="270" Canvas.Top="170" Width="420" TextAlignment="Center" FontSize="108" FontWeight="SemiBold" Text="{Binding MemoryText}" Foreground="{Binding MemoryTone, Converter={StaticResource ToneBrush}}" />
+                <StackPanel Canvas.Left="0" Canvas.Top="190" Width="170"><TextBlock Style="{StaticResource Number}" Text="{Binding MemoryUsed}" /><TextBlock Style="{StaticResource Unit}" Text="ГБ зайнято" /></StackPanel>
+                <StackPanel Canvas.Left="790" Canvas.Top="190" Width="170"><TextBlock Style="{StaticResource Number}" HorizontalAlignment="Right" Text="{Binding MemoryTotal}" /><TextBlock Style="{StaticResource Unit}" HorizontalAlignment="Right" Text="ГБ усього" /></StackPanel>
+            </Canvas>
+        </Viewbox>
+    </DataTemplate>
+
+    <!-- ===== Battery ===== -->
+    <DataTemplate x:Key="Scene.battery">
+        <Viewbox Margin="24,0" DataContext="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContentControl}}">
+            <Canvas Width="960" Height="500">
+                <Path Style="{StaticResource Leader}" Data="M150 222H270" />
+                <Path Style="{StaticResource Leader}" Data="M810 222H690" />
+                <ui:Gauge Canvas.Left="270" Canvas.Top="10" Width="420" Height="420" Thickness="30" Value="{Binding Snapshot.BatteryPercent}" Tone="{Binding BatteryTone}" Mark="{Binding BatteryChargeLimit}" />
+                <TextBlock Canvas.Left="270" Canvas.Top="138" Width="420" TextAlignment="Center" FontSize="108" FontWeight="SemiBold" Text="{Binding BatteryText}" Foreground="{Binding BatteryTone, Converter={StaticResource ToneBrush}}" />
+                <Path Canvas.Left="464" Canvas.Top="282" Style="{StaticResource Icon}" Data="{StaticResource IBolt}" Width="32" Height="32" Stretch="Uniform" StrokeThickness="2.5" ToolTip="Живлення від мережі" Visibility="{Binding IsCharging, Converter={StaticResource ShowIf}}" />
+                <UniformGrid Canvas.Left="310" Canvas.Top="400" Width="340" Height="64" Rows="1">
+                    <RadioButton Style="{StaticResource Option}" FontSize="24" Content="60" Command="{Binding PickLimit}" CommandParameter="60" AutomationProperties.Name="Заряджати до 60%" IsChecked="{Binding BatteryChargeLimit, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=60}" />
+                    <RadioButton Style="{StaticResource Option}" FontSize="24" Content="80" Command="{Binding PickLimit}" CommandParameter="80" AutomationProperties.Name="Заряджати до 80%" IsChecked="{Binding BatteryChargeLimit, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=80}" />
+                    <RadioButton Style="{StaticResource Option}" FontSize="24" Content="90" Command="{Binding PickLimit}" CommandParameter="90" AutomationProperties.Name="Заряджати до 90%" IsChecked="{Binding BatteryChargeLimit, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=90}" />
+                    <RadioButton Style="{StaticResource Option}" FontSize="24" Content="100" Command="{Binding PickLimit}" CommandParameter="100" AutomationProperties.Name="Заряджати до 100%" IsChecked="{Binding BatteryChargeLimit, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=100}" />
+                </UniformGrid>
+                <StackPanel Canvas.Left="0" Canvas.Top="180" Width="190" ToolTip="Скільки ємності лишилося від нової батареї">
+                    <TextBlock Style="{StaticResource Number}" Text="{Binding BatteryHealthText}" /><TextBlock Style="{StaticResource Unit}" Text="Стан батареї" />
+                </StackPanel>
+                <StackPanel Canvas.Left="770" Canvas.Top="180" Width="190">
+                    <TextBlock Style="{StaticResource Number}" HorizontalAlignment="Right" Text="{Binding BatteryChargeLimit, StringFormat={}{0}%}" /><TextBlock Style="{StaticResource Unit}" HorizontalAlignment="Right" Text="Ліміт заряду" />
+                </StackPanel>
+                <CheckBox Canvas.Left="0" Canvas.Top="408" Width="270" Style="{StaticResource Switch}" Tag="{StaticResource ILeaf}" Content="Економія" IsChecked="{Binding SaveOnBattery}"
+                          ToolTip="Без зарядки: тихий режим, 60 Гц, процесор без прискорення, енергозбереження Windows, підсвітка ноутбука гасне. Із зарядкою все повертається" />
+                <CheckBox Canvas.Left="690" Canvas.Top="408" Width="270" Style="{StaticResource Switch}" Tag="{StaticResource IMouse}" Content="Заряд пристроїв" IsChecked="{Binding WarnAboutCharge}"
+                          ToolTip="Попереджати, коли в миші чи навушниках лишається 20% і 10%" />
+            </Canvas>
+        </Viewbox>
+    </DataTemplate>
+
+    <!-- ===== Fans: a ring on each side, the curve between them ===== -->
+    <DataTemplate x:Key="Scene.fans">
+        <Viewbox Margin="24,0" DataContext="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContentControl}}">
+            <Canvas Width="960" Height="500">
+                <ui:Gauge Canvas.Left="0" Canvas.Top="50" Width="210" Height="210" Thickness="18" Value="{Binding Fans[0].DutyPercent}" />
+                <TextBlock Canvas.Left="0" Canvas.Top="124" Width="210" TextAlignment="Center" FontSize="50" FontWeight="SemiBold" Text="{Binding Fans[0].DutyPercent, StringFormat={}{0}%, FallbackValue=—}" />
+                <TextBlock Canvas.Left="0" Canvas.Top="262" Width="210" TextAlignment="Center" Style="{StaticResource Unit}" Text="{Binding Fans[0].Rpm, StringFormat={}{0:N0} об/хв}" />
+                <Path Canvas.Left="94" Canvas.Top="228" Style="{StaticResource Icon}" Data="{StaticResource ICpu}" Width="22" Height="22" Stretch="Uniform" Stroke="{DynamicResource Soft}" ToolTip="Процесор" />
+                <ui:Gauge Canvas.Left="750" Canvas.Top="50" Width="210" Height="210" Thickness="18" Value="{Binding Fans[1].DutyPercent}" />
+                <TextBlock Canvas.Left="750" Canvas.Top="124" Width="210" TextAlignment="Center" FontSize="50" FontWeight="SemiBold" Text="{Binding Fans[1].DutyPercent, StringFormat={}{0}%, FallbackValue=—}" />
+                <TextBlock Canvas.Left="750" Canvas.Top="262" Width="210" TextAlignment="Center" Style="{StaticResource Unit}" Text="{Binding Fans[1].Rpm, StringFormat={}{0:N0} об/хв}" />
+                <Path Canvas.Left="844" Canvas.Top="228" Style="{StaticResource Icon}" Data="{StaticResource IGpu}" Width="22" Height="22" Stretch="Uniform" Stroke="{DynamicResource Soft}" ToolTip="Відеокарта" />
+
+                <!-- Without the curve mode the chart stays as a quiet picture -->
+                <ui:FanCurveChart Canvas.Left="222" Canvas.Top="10" Width="516" Height="320" Temperature="{Binding CurrentTemperature}" ToolTipService.InitialShowDelay="900"
+                                  ToolTip="Тягніть точки. З клавіатури: стрілки." AutomationProperties.Name="Крива вентиляторів">
+                    <ui:FanCurveChart.Style>
+                        <Style TargetType="ui:FanCurveChart" BasedOn="{StaticResource {x:Type ui:FanCurveChart}}">
+                            <Setter Property="Points" Value="{Binding Curve}" /><Setter Property="Opacity" Value="0.35" /><Setter Property="IsEnabled" Value="False" />
+                            <Style.Triggers><DataTrigger Binding="{Binding FanView}" Value="Auto"><Setter Property="Points" Value="{Binding ProfileCurve}" /><Setter Property="Opacity" Value="0.8" /></DataTrigger><DataTrigger Binding="{Binding FanView}" Value="Silent"><Setter Property="Points" Value="{Binding QuietCurve}" /><Setter Property="Opacity" Value="0.8" /></DataTrigger><DataTrigger Binding="{Binding FanView}" Value="CustomCurve"><Setter Property="Opacity" Value="1" /><Setter Property="IsEnabled" Value="True" /></DataTrigger></Style.Triggers>
+                        </Style>
+                    </ui:FanCurveChart.Style>
+                </ui:FanCurveChart>
+
+                <UniformGrid Canvas.Left="230" Canvas.Top="342" Width="500" Height="84" Rows="1">
+                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IRefresh}" Content="Авто" ToolTip="Оберти за режимом із головної: Тихий, Баланс, Ігровий або Турбо" Command="{Binding PickFanMode}" CommandParameter="Auto" IsChecked="{Binding FanView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Auto}" />
+                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource ILeaf}" Content="Тихо" Command="{Binding PickFanMode}" ToolTip="Повільні оберти, поки ноутбук теплий. Від 80° швидшають, від 90° повні" CommandParameter="Silent" IsChecked="{Binding FanView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Silent}" />
+                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IBolt}" Content="Макс." Command="{Binding PickFanMode}" CommandParameter="Turbo" IsChecked="{Binding FanView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Turbo}" />
+                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource ISliders}" Content="Вручну" Command="{Binding PickFanMode}" CommandParameter="Fixed" IsChecked="{Binding FanView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Fixed}" />
+                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource ICurve}" Content="Крива" Command="{Binding PickFanMode}" CommandParameter="CustomCurve" IsChecked="{Binding FanView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=CustomCurve}" />
+                </UniformGrid>
+
+                <DockPanel Canvas.Left="250" Canvas.Top="444" Width="460" Height="44">
+                    <DockPanel.Style>
+                        <Style TargetType="DockPanel">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers><DataTrigger Binding="{Binding FanView}" Value="Fixed"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                        </Style>
+                    </DockPanel.Style>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Tag="{StaticResource ICheck}" Content="Застосувати" Command="{Binding ApplyFans}" />
+                    <TextBlock DockPanel.Dock="Right" Width="70" TextAlignment="Center" VerticalAlignment="Center" FontSize="20" FontWeight="SemiBold" Text="{Binding FixedFanDuty, StringFormat={}{0}%}" />
+                    <Slider Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" Value="{Binding FixedFanDuty}" AutomationProperties.Name="Швидкість вентиляторів" />
+                </DockPanel>
+                <Button Canvas.Left="400" Canvas.Top="446" Width="160" Tag="{StaticResource ICheck}" Content="Застосувати" Command="{Binding ApplyFans}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource Primary}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers><DataTrigger Binding="{Binding FanView}" Value="CustomCurve"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <StackPanel Canvas.Left="0" Canvas.Top="296" Width="210" Visibility="{Binding Fans.Count, Converter={StaticResource HideIf}}">
+                    <Path Style="{StaticResource Icon}" Data="{StaticResource IShield}" Width="24" Height="24" Stretch="Uniform" Stroke="{DynamicResource Warm}" Margin="0,0,0,8" />
+                    <TextBlock Style="{StaticResource Quiet}" TextAlignment="Center" Text="{Binding FansHint}" />
+                </StackPanel>
+            </Canvas>
+        </Viewbox>
+    </DataTemplate>
+
+    <!-- ===== Lighting: the keyboard itself is the picture ===== -->
+    <LinearGradientBrush x:Key="Rainbow" EndPoint="1,0">
+        <GradientStop Color="#FF0000" Offset="0" /><GradientStop Color="#FFFF00" Offset="0.167" /><GradientStop Color="#00FF00" Offset="0.333" />
+        <GradientStop Color="#00FFFF" Offset="0.5" /><GradientStop Color="#0000FF" Offset="0.667" /><GradientStop Color="#FF00FF" Offset="0.833" />
+        <GradientStop Color="#FF0000" Offset="1" />
+    </LinearGradientBrush>
+    <vm:LightStrip x:Key="Strip" />
+    <DataTemplate x:Key="Scene.light">
+        <Viewbox Margin="24,0,24,22" DataContext="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContentControl}}">
+            <!-- Three parts, read from left to right: which devices, which effect, how it looks -->
+            <Canvas Width="1056" Height="552">
+                <CheckBox Canvas.Left="-12" Canvas.Top="0" Width="224" Style="{StaticResource Switch}" Tag="{StaticResource IPower}" Content="Підсвітка" IsChecked="{Binding IsLightOn}"
+                          ToolTip="Вимкнути світло всіх пристроїв. Кольори повернуться, коли ввімкнете знову." />
+                <Border Canvas.Left="0" Canvas.Top="58" Width="200" Margin="0" Style="{StaticResource Divider}" />
+                <!-- Devices: the marked ones take the colour, each shows its present one -->
+                <ItemsControl Canvas.Left="0" Canvas.Top="84" Width="200" MaxHeight="318" ItemsSource="{Binding RgbZones}" Focusable="False">
+                    <ItemsControl.Template>
+                        <ControlTemplate TargetType="ItemsControl">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                                <ItemsPresenter />
+                            </ScrollViewer>
+                        </ControlTemplate>
+                    </ItemsControl.Template>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel Margin="0,0,0,18">
+                                <Button x:Name="Power" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="32" Height="32" VerticalAlignment="Top" Margin="0,-5,0,0" Tag="{StaticResource IPower}"
+                                        Command="{Binding DataContext.ToggleZone, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Id}"
+                                        ToolTip="Вимкнути світло цього пристрою" AutomationProperties.Name="{Binding Name, StringFormat=Вимкнути або ввімкнути світло: {0}}" />
+                                <CheckBox IsChecked="{Binding IsOn}" AutomationProperties.Name="{Binding Name}" ToolTip="{Binding EffectName}">
+                                    <StackPanel>
+                                        <TextBlock x:Name="Name" Text="{Binding Name}" TextWrapping="Wrap" MaxWidth="128" />
+                                        <TextBlock FontSize="12" Foreground="{DynamicResource Soft}" Text="Вимкнено" Margin="0,4,0,0" Visibility="{Binding IsLit, Converter={StaticResource HideIf}}" />
+                                        <TextBlock x:Name="BasicOnly" FontSize="12" Foreground="{DynamicResource Warm}" Text="Лише базові режими" Visibility="Collapsed" Margin="0,4,0,0" />
+                                        <Path x:Name="Colour" Data="M4 0H44L40 8H0Z" Fill="{Binding Colours}" HorizontalAlignment="Left" Margin="0,6,0,0" Visibility="{Binding IsKnown, Converter={StaticResource ShowIf}}" />
+                                    </StackPanel>
+                                </CheckBox>
+                            </DockPanel>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding IsOn}" Value="False"><Setter TargetName="Name" Property="Foreground" Value="{DynamicResource Soft}" /></DataTrigger>
+                                <DataTrigger Binding="{Binding IsDark}" Value="True"><Setter TargetName="Colour" Property="Fill" Value="{DynamicResource Track}" /></DataTrigger>
+                                <DataTrigger Binding="{Binding IsLit}" Value="False">
+                                    <Setter TargetName="Power" Property="Foreground" Value="{DynamicResource Edge}" /><Setter TargetName="Power" Property="ToolTip" Value="Увімкнути світло цього пристрою" />
+                                    <Setter TargetName="Name" Property="Foreground" Value="{DynamicResource Edge}" />
+                                </DataTrigger>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding Info.SupportsSoftwareEffects}" Value="False" />
+                                        <Condition Binding="{Binding DataContext.Light.HasSpeed, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="True" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter TargetName="BasicOnly" Property="Visibility" Value="Visible" />
+                                    <Setter TargetName="BasicOnly" Property="Text" Value="Без синхронізації" />
+                                </MultiDataTrigger>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding Info.SupportsSoftwareEffects}" Value="False" />
+                                        <Condition Binding="{Binding DataContext.Light.IsSoftwareEffect, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="True" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter TargetName="BasicOnly" Property="Visibility" Value="Visible" />
+                                    <Setter TargetName="BasicOnly" Property="Text" Value="Лише базові режими" />
+                                </MultiDataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Canvas.Left="0" Canvas.Top="84" Width="190" Style="{StaticResource Quiet}" Text="Пристроїв із підсвіткою не знайдено" Visibility="{Binding RgbZones.Count, Converter={StaticResource HideIf}}" />
+                <DockPanel Canvas.Left="0" Canvas.Top="408" Width="200" Visibility="{Binding HasLightRival, Converter={StaticResource ShowIf}}" ToolTip="Якщо колір повертається назад, вимкніть підсвітку в тій програмі">
+                    <Path Style="{StaticResource Icon}" Data="{StaticResource IWarn}" Stroke="{DynamicResource Warm}" VerticalAlignment="Top" Margin="0,2,10,0" />
+                    <TextBlock Style="{StaticResource Quiet}" Text="{Binding LightRival}" />
+                </DockPanel>
+                <Border Canvas.Left="0" Canvas.Top="446" Width="200" Margin="0" Style="{StaticResource Divider}" />
+                <CheckBox Canvas.Left="-12" Canvas.Top="456" Width="224" Style="{StaticResource Switch}" Tag="{StaticResource IWindows}" Content="Windows" AutomationProperties.Name="Освітлення Windows" IsChecked="{Binding IsWindowsLightOn}"
+                          ToolTip="Динамічне підсвічування Windows. Вимкніть, якщо воно змінює ваші кольори." />
+                <Button Canvas.Left="0" Canvas.Top="508" Width="200" Tag="{StaticResource IRefresh}" Content="Шукати" ToolTip="Шукати пристрої ще раз" Command="{Binding RefreshLight}" />
+
+                <!-- The chosen keyboards at one scale, so a band has the width it will have on the desk -->
+                <Viewbox Canvas.Left="236" Canvas.Top="0" Width="448" Height="350">
+                    <ItemsControl ItemsSource="{Binding Light.Keyboards}" Focusable="False">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="0,0,0,14" ToolTip="{Binding Hint}">
+                                    <ui:KeyboardPreview Keyboard="{Binding}" Light="{Binding DataContext.Light.State, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                                    <DockPanel Margin="2,8,2,0">
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding SizeText}" />
+                                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Soft}" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                    </DockPanel>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Viewbox>
+
+                <ItemsControl Canvas.Left="236" Canvas.Top="366" Width="448" Height="184" ItemsSource="{Binding Light.Effects}" Focusable="False">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="7" Rows="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <RadioButton Style="{StaticResource Option}" GroupName="LightModes" Content="{Binding Name}" Tag="{Binding Icon}"
+                                         FontSize="13" ToolTip="{Binding Hint}" AutomationProperties.Name="{Binding Name}"
+                                         Command="{Binding DataContext.Light.PickEffect, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Mode}">
+                                <RadioButton.IsChecked>
+                                    <MultiBinding Mode="OneWay" Converter="{StaticResource Same}">
+                                        <Binding Path="Mode" />
+                                        <Binding Path="DataContext.Light.Effect" RelativeSource="{RelativeSource AncestorType=ItemsControl}" />
+                                    </MultiBinding>
+                                </RadioButton.IsChecked>
+                            </RadioButton>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- What the chosen effect can change; the rest is not shown. Every row: name, control, value -->
+                <DockPanel Canvas.Left="724" Canvas.Top="6" Width="332" Height="36">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource Bare}" VerticalAlignment="Center" Command="{Binding Light.Reset}" ToolTip="Повернути звичайний вигляд цього ефекту"
+                            AutomationProperties.Name="Повернути звичайний вигляд ефекту" Visibility="{Binding Light.IsOff, Converter={StaticResource HideIf}}">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource Icon}" Data="{StaticResource IRefresh}" Margin="0,0,8,0" /><TextBlock Text="Як було" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" Text="{Binding Light.EffectName}" />
+                </DockPanel>
+                <StackPanel Canvas.Left="724" Canvas.Top="58" Width="332" Visibility="{Binding Light.IsOff, Converter={StaticResource HideIf}}">
+                    <StackPanel Orientation="Horizontal" Height="38" Margin="0,0,0,8">
+                        <ItemsControl ItemsSource="{Binding Light.Slots}" Focusable="False">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource Bare}" ToolTip="Колір набору. Виберіть його й змініть нижче." AutomationProperties.Name="{Binding Hex}"
+                                            Command="{Binding DataContext.Light.PickSlot, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Number}">
+                                        <StackPanel Width="36">
+                                            <Path Data="M6 0H35L29 24H0Z" Fill="{Binding Hex}" />
+                                            <Path x:Name="Mark" Data="M4 0H25L22 4H1Z" Fill="{DynamicResource Accent}" Margin="2,6,0,0" Visibility="Hidden" />
+                                        </StackPanel>
+                                    </Button>
+                                    <DataTemplate.Triggers><DataTrigger Binding="{Binding IsChosen}" Value="True"><Setter TargetName="Mark" Property="Visibility" Value="Visible" /></DataTrigger></DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button Style="{StaticResource IconButton}" Width="30" Height="26" VerticalAlignment="Top" Tag="{StaticResource IPlus}" Command="{Binding Light.AddColour}" ToolTip="Додати колір" AutomationProperties.Name="Додати колір"
+                                Visibility="{Binding Light.CanAdd, Converter={StaticResource ShowIf}}" />
+                        <Button Style="{StaticResource IconButton}" Width="30" Height="26" VerticalAlignment="Top" Tag="{StaticResource IMin}" Command="{Binding Light.RemoveColour}" ToolTip="Прибрати вибраний колір" AutomationProperties.Name="Прибрати вибраний колір"
+                                Visibility="{Binding Light.CanRemove, Converter={StaticResource ShowIf}}" />
+                    </StackPanel>
+    
+                    <DockPanel Height="34">
+                        <TextBlock Width="100" VerticalAlignment="Center" Foreground="{DynamicResource Soft}" Text="Відтінок" />
+                        <Slider Maximum="360" SmallChange="2" LargeChange="15" Value="{Binding Light.Hue}" Tag="{StaticResource Rainbow}" AutomationProperties.Name="Відтінок" />
+                    </DockPanel>
+                    <DockPanel Height="34">
+                        <TextBlock Width="100" VerticalAlignment="Center" Foreground="{DynamicResource Soft}" Text="Насиченість" />
+                        <Grid>
+                            <Border Height="14" Margin="2,0">
+                                <Border.Background>
+                                    <LinearGradientBrush EndPoint="1,0">
+                                        <GradientStop Color="White" Offset="0" /><GradientStop Color="{Binding Light.HueColour}" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                            </Border>
+                            <Slider Maximum="100" LargeChange="10" Value="{Binding Light.Saturation}" Tag="{x:Static Brushes.Transparent}" AutomationProperties.Name="Насиченість" />
+                        </Grid>
+                    </DockPanel>
+                    <DockPanel Height="34" ToolTip="Готовий колір для вибраного місця в наборі" ToolTipService.InitialShowDelay="600">
+                        <TextBlock Width="100" VerticalAlignment="Center" Foreground="{DynamicResource Soft}" Text="Колір" />
+                <ItemsControl VerticalAlignment="Center" ItemsSource="{Binding Light.Swatches}" Focusable="False" ToolTip="Готовий колір" ToolTipService.InitialShowDelay="900">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Style="{StaticResource Bare}" AutomationProperties.Name="{Binding}" Command="{Binding DataContext.Light.PickColour, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}">
+                                <Path Data="M4 0H24L20 16H0Z" Fill="{Binding}" />
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                    </DockPanel>
+                    <DockPanel Height="34" ToolTip="Готовий набір замість усіх кольорів" ToolTipService.InitialShowDelay="600">
+                        <TextBlock Width="100" VerticalAlignment="Center" Foreground="{DynamicResource Soft}" Text="Набір" />
+                <ItemsControl VerticalAlignment="Center" ItemsSource="{Binding Light.Palettes}" Focusable="False">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Style="{StaticResource Bare}" ToolTip="{Binding Name, StringFormat=Набір «{0}»}" AutomationProperties.Name="{Binding Name}"
+                                    Command="{Binding DataContext.Light.PickPalette, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Colours}">
+                                <Path Data="M4 0H21L17 16H0Z" Fill="{Binding Colours, Converter={StaticResource Strip}}" />
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                    </DockPanel>
+                    <Border Style="{StaticResource Divider}" Margin="0,14" />
+                    <DockPanel Height="34">
+                        <TextBlock Width="100" VerticalAlignment="Center" Foreground="{DynamicResource Soft}" Text="Яскравість" />
+                        <TextBlock DockPanel.Dock="Right" Width="66" TextAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Light.Brightness, StringFormat={}{0}%}" />
+                        <Slider Maximum="100" LargeChange="10" Value="{Binding Light.Brightness}" IsSnapToTickEnabled="True" AutomationProperties.Name="Яскравість" />
+                    </DockPanel>
+                    <DockPanel Height="34" Visibility="{Binding Light.HasSpeed, Converter={StaticResource ShowIf}}" ToolTip="Ефект працює, поки запущено OmniControl, однаково на всіх вибраних пристроях." ToolTipService.InitialShowDelay="600">
+                        <TextBlock Width="100" VerticalAlignment="Center" Foreground="{DynamicResource Soft}" Text="Швидкість" />
+                        <TextBlock DockPanel.Dock="Right" Width="66" TextAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Light.PaceText}" />
+                        <Slider Minimum="25" Maximum="200" TickFrequency="5" SmallChange="5" LargeChange="25" Value="{Binding Light.Pace}" IsSnapToTickEnabled="True" AutomationProperties.Name="Швидкість ефекту" />
+                    </DockPanel>
+                    <DockPanel Height="34" Visibility="{Binding Light.HasSharpness, Converter={StaticResource ShowIf}}" ToolTip="Ліворуч кольори м’яко переходять один в один, праворуч мають рівний край." ToolTipService.InitialShowDelay="600">
+                        <TextBlock Width="100" VerticalAlignment="Center" Foreground="{DynamicResource Soft}" Text="Чіткість" />
+                        <TextBlock DockPanel.Dock="Right" Width="66" TextAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Light.Sharpness, StringFormat={}{0}%}" />
+                        <Slider Maximum="100" TickFrequency="5" SmallChange="5" LargeChange="10" Value="{Binding Light.Sharpness}" IsSnapToTickEnabled="True" AutomationProperties.Name="Чіткість країв" />
+                    </DockPanel>
+                    <DockPanel Height="34" Visibility="{Binding Light.HasBackground, Converter={StaticResource ShowIf}}" ToolTip="Скільки світла лишається між смугами." ToolTipService.InitialShowDelay="600">
+                        <TextBlock Width="100" VerticalAlignment="Center" Foreground="{DynamicResource Soft}" Text="Фон" />
+                        <TextBlock DockPanel.Dock="Right" Width="66" TextAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Light.Background, StringFormat={}{0}%}" />
+                        <Slider Maximum="100" TickFrequency="5" SmallChange="5" LargeChange="10" Value="{Binding Light.Background}" IsSnapToTickEnabled="True" AutomationProperties.Name="Яскравість фону" />
+                    </DockPanel>
+                    <DockPanel Height="34" Visibility="{Binding Light.HasSize, Converter={StaticResource ShowIf}}" ToolTip="Ширина одного кольору на столі. Клавіатура ноутбука має три ділянки по 11 см, тому вужчі смуги на ній ширші." ToolTipService.InitialShowDelay="600">
+                        <TextBlock Width="100" VerticalAlignment="Center" Foreground="{DynamicResource Soft}" Text="{Binding Light.SizeName}" />
+                        <TextBlock DockPanel.Dock="Right" Width="66" TextAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Light.SizeText}" />
+                        <Slider Minimum="{Binding Light.SmallestSize}" Maximum="{Binding Light.WidestSize}" LargeChange="2" Value="{Binding Light.Size}" IsSnapToTickEnabled="True" AutomationProperties.Name="Ширина смуги" />
+                    </DockPanel>
+                    <DockPanel Height="34" Visibility="{Binding Light.HasWay, Converter={StaticResource ShowIf}}">
+                        <TextBlock Width="100" VerticalAlignment="Center" Foreground="{DynamicResource Soft}" Text="Напрямок" />
+                    <ItemsControl ItemsSource="{Binding Light.Ways}" Focusable="False" VerticalAlignment="Center">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource Bare}" ToolTip="{Binding Name}" AutomationProperties.Name="{Binding Name}"
+                                        Command="{Binding DataContext.Light.PickWay, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Direction}">
+                                    <StackPanel>
+                                        <Path Style="{StaticResource Icon}" Data="{Binding Icon}" HorizontalAlignment="Center" />
+                                        <Path x:Name="Mark" Data="M4 0H22L19 4H1Z" Fill="{DynamicResource Accent}" HorizontalAlignment="Center" Margin="0,4,0,-8" Visibility="Hidden" />
+                                    </StackPanel>
+                                </Button>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Value="True">
+                                    <DataTrigger.Binding>
+                                        <MultiBinding Converter="{StaticResource Same}">
+                                            <Binding Path="Direction" /><Binding Path="DataContext.Light.Way" RelativeSource="{RelativeSource AncestorType=ItemsControl}" />
+                                        </MultiBinding>
+                                    </DataTrigger.Binding>
+                                    <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    </DockPanel>
+                </StackPanel>
+                <Button Canvas.Left="724" Canvas.Top="508" Width="332" Style="{StaticResource Primary}" Tag="{StaticResource ICheck}" Content="Застосувати" Command="{Binding ApplyLight}" />
+            </Canvas>
+        </Viewbox>
+    </DataTemplate>
+
+    <!-- ===== Sound: devices on the left, equalizer on the right ===== -->
+    <DataTemplate x:Key="Scene.audio">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" DataContext="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContentControl}}">
+            <Grid MaxWidth="1080" Margin="44,24">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="1.15*" /><ColumnDefinition Width="96" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                <ItemsControl ItemsSource="{Binding AudioItems}" Focusable="False" VerticalAlignment="Center">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,14">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="60" /><ColumnDefinition /><ColumnDefinition Width="76" /></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
+                                <Button x:Name="Mute" Grid.RowSpan="2" Style="{StaticResource IconButton}" Width="44" Height="44" HorizontalAlignment="Left" VerticalAlignment="Center" Tag="{Binding MuteIcon}"
+                                        Command="{Binding DataContext.ToggleMute, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Id}"
+                                        ToolTip="Вимкнути або ввімкнути звук" AutomationProperties.Name="{Binding Name, StringFormat=Вимкнути або ввімкнути: {0}}" />
+                                <!-- The name is also the button that makes the device the main one -->
+                                <Button x:Name="Pick" Grid.Column="1" Style="{StaticResource Bare}" Foreground="{DynamicResource Soft}"
+                                        Command="{Binding DataContext.PickOutput, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Id}"
+                                        ToolTip="Зробити основним" AutomationProperties.Name="{Binding Name, StringFormat=Зробити основним: {0}}">
+                                    <DockPanel>
+                                        <Path x:Name="Main" Data="M5 0H11L6 13H0Z" Fill="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" Visibility="Collapsed" />
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                    </DockPanel>
+                                </Button>
+                                <TextBlock x:Name="Percent" Grid.Column="2" Grid.RowSpan="2" TextAlignment="Right" VerticalAlignment="Center" FontSize="26" FontWeight="SemiBold" Text="{Binding Volume}" />
+                                <Slider x:Name="Level" Grid.Row="1" Grid.Column="1" Maximum="100" LargeChange="5" IsSnapToTickEnabled="True" Value="{Binding Volume}" AutomationProperties.Name="{Binding Name}" />
+                                <TextBlock x:Name="Carrier" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Height="32" Style="{StaticResource Quiet}" Text="Передає звук еквалайзеру" Visibility="Collapsed" />
+                            </Grid>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding IsMuted}" Value="True"><Setter TargetName="Mute" Property="Foreground" Value="{DynamicResource Hot}" /></DataTrigger>
+                                <DataTrigger Binding="{Binding IsDefault}" Value="True">
+                                    <Setter TargetName="Pick" Property="Foreground" Value="{DynamicResource Ink}" />
+                                    <Setter TargetName="Pick" Property="ToolTip" Value="Основний пристрій" />
+                                    <Setter TargetName="Main" Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsCarrier}" Value="True">
+                                    <Setter TargetName="Level" Property="Visibility" Value="Collapsed" />
+                                    <Setter TargetName="Percent" Property="Visibility" Value="Collapsed" />
+                                    <Setter TargetName="Carrier" Property="Visibility" Value="Visible" />
+                                    <Setter TargetName="Mute" Property="IsEnabled" Value="False" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Style="{StaticResource Quiet}" Text="Аудіопристроїв не знайдено" HorizontalAlignment="Center" Visibility="{Binding AudioItems.Count, Converter={StaticResource HideIf}}" />
+                <Path Grid.Column="1" Data="M60 0L0 170" Stretch="Fill" Width="70" Style="{StaticResource Leader}" />
+
+                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                    <ui:EqEditor Bands="{Binding EqBands}" Height="230" AutomationProperties.Name="Еквалайзер: стрілки вибирають і рухають смугу, 0 скидає"
+                                 IsLit="{Binding SelectedEqId, Converter={StaticResource Isnt}, ConverterParameter=flat}" />
+                    <ItemsControl ItemsSource="{Binding EqPresets}" Focusable="False" Margin="0,22,0,0">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource Bare}" Margin="4,8" ToolTip="{Binding Description}" AutomationProperties.Name="{Binding Name}"
+                                        Command="{Binding DataContext.PickEq, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Id}">
+                                    <StackPanel>
+                                        <ui:EqBars x:Name="Bars" Gains="{Binding BandGainsDb}" Width="84" Height="30" Fill="{DynamicResource Edge}" />
+                                        <TextBlock x:Name="Title" Text="{Binding Name}" HorizontalAlignment="Center" Margin="0,8,0,6" Foreground="{DynamicResource Soft}" />
+                                        <Path x:Name="Mark" Data="M6 0H40L34 6H0Z" Fill="{DynamicResource Accent}" HorizontalAlignment="Center" Visibility="Hidden" />
+                                    </StackPanel>
+                                </Button>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Value="True">
+                                        <DataTrigger.Binding>
+                                            <MultiBinding Converter="{StaticResource Same}">
+                                                <Binding Path="Id" /><Binding Path="DataContext.SelectedEqId" RelativeSource="{RelativeSource AncestorType=ItemsControl}" />
+                                            </MultiBinding>
+                                        </DataTrigger.Binding>
+                                        <Setter TargetName="Bars" Property="Fill" Value="{DynamicResource Data}" />
+                                        <Setter TargetName="Title" Property="Foreground" Value="{DynamicResource Ink}" />
+                                        <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <DockPanel Margin="0,12,0,0" Visibility="{Binding HasEqProblem, Converter={StaticResource ShowIf}}">
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource IWarn}" Stroke="{DynamicResource Warm}" VerticalAlignment="Top" Margin="0,2,10,0" />
+                        <TextBlock Style="{StaticResource Quiet}" Text="{Binding EqProblem}" />
+                    </DockPanel>
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <!-- ===== Devices: the chosen one is drawn in the middle, its own memory on the left, Windows on the right ===== -->
+    <DataTemplate x:Key="Scene.devices">
+        <Grid DataContext="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContentControl}}">
+            <Viewbox Margin="24,0">
+                <Canvas Width="960" Height="500">
+                    <!-- The drawing -->
+                    <Image Canvas.Left="345" Canvas.Top="10" Width="270" Height="230" Source="{Binding DevicePhoto, TargetNullValue={x:Null}}" RenderOptions.BitmapScalingMode="HighQuality" />
+                    <Viewbox Canvas.Left="380" Canvas.Top="30" Width="200" Height="200" Visibility="{Binding DevicePhoto, Converter={StaticResource NullShows}}">
+                        <Path StrokeThickness="0.5">
+                            <Path.Style>
+                                <Style TargetType="Path" BasedOn="{StaticResource Icon}">
+                                    <Setter Property="Data" Value="{StaticResource IMouse}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding DeviceView}" Value="keyboard"><Setter Property="Data" Value="{StaticResource IKeyboard}" /></DataTrigger>
+                                        <DataTrigger Binding="{Binding DeviceView}" Value="headset"><Setter Property="Data" Value="{StaticResource IHeadphones}" /></DataTrigger>
+                                        <DataTrigger Binding="{Binding DeviceView}" Value="omni"><Setter Property="Data" Value="{StaticResource IUsb}" /></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Path.Style>
+                        </Path>
+                    </Viewbox>
+                    <StackPanel Canvas.Left="380" Canvas.Top="250" Width="200">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" ToolTip="Заряд">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Style.Triggers><DataTrigger Binding="{Binding DeviceBattery}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <ui:BatteryBar Percent="{Binding DeviceBattery, TargetNullValue=0}" Width="58" Height="22" />
+                            <TextBlock Text="{Binding DeviceBattery, StringFormat={}{0}%}" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- Mouse -->
+                    <Canvas Visibility="{Binding DeviceView, Converter={StaticResource ShowFor}, ConverterParameter=mouse}">
+                        <StackPanel Canvas.Left="0" Canvas.Top="20" Width="330" Visibility="{Binding Mouse.HasMemory, Converter={StaticResource ShowIf}}">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" VerticalAlignment="Bottom" Margin="0,0,0,8" Style="{StaticResource Quiet}" Text="DPI" />
+                                <TextBlock Style="{StaticResource Number}" Text="{Binding Mouse.Dpi}" />
+                            </DockPanel>
+                            <Slider Minimum="100" Maximum="{Binding Mouse.DpiLimit}" SmallChange="50" LargeChange="200" TickFrequency="50" IsSnapToTickEnabled="True" Value="{Binding Mouse.Dpi}" AutomationProperties.Name="DPI" />
+                            <ItemsControl ItemsSource="{Binding Mouse.Levels}" Focusable="False" ToolTip="Рівні, які перемикає кнопка на миші">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <RadioButton Style="{StaticResource Option}" GroupName="Dpi" Height="44" Content="{Binding Dpi}" AutomationProperties.Name="{Binding Dpi, StringFormat=Рівень DPI {0}}"
+                                                     Command="{Binding DataContext.Mouse.PickLevel, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Index}">
+                                            <RadioButton.IsChecked>
+                                                <MultiBinding Converter="{StaticResource Same}" Mode="OneWay">
+                                                    <Binding Path="Index" /><Binding Path="DataContext.Mouse.Picked" RelativeSource="{RelativeSource AncestorType=ItemsControl}" />
+                                                </MultiBinding>
+                                            </RadioButton.IsChecked>
+                                        </RadioButton>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Foreground="{DynamicResource Soft}" Text="Частота опитування, Гц" Margin="0,24,0,0" ToolTip="Понад 1000 Гц потрібен ROG Polling Rate Booster" />
+                            <UniformGrid Rows="1" Height="44">
+                                <RadioButton Style="{StaticResource Option}" GroupName="Rate" Content="125" Command="{Binding Mouse.PickRate}" CommandParameter="125" IsChecked="{Binding Mouse.Rate, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=125}" />
+                                <RadioButton Style="{StaticResource Option}" GroupName="Rate" Content="250" Command="{Binding Mouse.PickRate}" CommandParameter="250" IsChecked="{Binding Mouse.Rate, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=250}" />
+                                <RadioButton Style="{StaticResource Option}" GroupName="Rate" Content="500" Command="{Binding Mouse.PickRate}" CommandParameter="500" IsChecked="{Binding Mouse.Rate, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=500}" />
+                                <RadioButton Style="{StaticResource Option}" GroupName="Rate" Content="1000" Command="{Binding Mouse.PickRate}" CommandParameter="1000" IsChecked="{Binding Mouse.Rate, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=1000}" />
+                            </UniformGrid>
+                            <UniformGrid Rows="1" Columns="4" Height="44" Visibility="{Binding Mouse.HasBooster, Converter={StaticResource ShowIf}}" ToolTip="Частіше опитування сильніше навантажує процесор і швидше розряджає мишу">
+                                <RadioButton Style="{StaticResource Option}" GroupName="Rate" Content="2000" Command="{Binding Mouse.PickRate}" CommandParameter="2000" IsChecked="{Binding Mouse.Rate, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=2000}" />
+                                <RadioButton Style="{StaticResource Option}" GroupName="Rate" Content="4000" Command="{Binding Mouse.PickRate}" CommandParameter="4000" IsChecked="{Binding Mouse.Rate, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=4000}" />
+                                <RadioButton Style="{StaticResource Option}" GroupName="Rate" Content="8000" Command="{Binding Mouse.PickRate}" CommandParameter="8000" IsChecked="{Binding Mouse.Rate, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=8000}" />
+                            </UniformGrid>
+                            <CheckBox Style="{StaticResource Switch}" Margin="-12,14,-12,0" Content="Вирівнювати рух по прямій" IsChecked="{Binding Mouse.Snapping}" />
+                        </StackPanel>
+                        <TextBlock Canvas.Left="0" Canvas.Top="20" Width="300" Style="{StaticResource Quiet}" Visibility="{Binding Mouse.HasMemory, Converter={StaticResource HideIf}}"
+                                   Text="DPI й частоту можна змінити в мишах ASUS ROG. Якщо вона підключена, поворухніть її та оновіть." />
+                        <StackPanel Canvas.Left="630" Canvas.Top="20" Width="330">
+                            <HeaderedContentControl Style="{StaticResource Tuner}" Header="Швидкість вказівника" Tag="{Binding Mouse.Speed}"><Slider Minimum="1" Maximum="20" LargeChange="2" IsSnapToTickEnabled="True" Value="{Binding Mouse.Speed}" AutomationProperties.Name="Швидкість вказівника" /></HeaderedContentControl>
+                            <HeaderedContentControl Style="{StaticResource Tuner}" Header="Рядків за крок коліщатка" Tag="{Binding Mouse.Lines}"><Slider Minimum="1" Maximum="20" LargeChange="2" IsSnapToTickEnabled="True" Value="{Binding Mouse.Lines}" AutomationProperties.Name="Рядків за крок коліщатка" /></HeaderedContentControl>
+                            <HeaderedContentControl Style="{StaticResource Tuner}" Header="Подвійне клацання, мс" Tag="{Binding Mouse.DoubleClick}"><Slider Minimum="200" Maximum="900" SmallChange="10" LargeChange="100" TickFrequency="10" IsSnapToTickEnabled="True" Value="{Binding Mouse.DoubleClick}" AutomationProperties.Name="Подвійне клацання" /></HeaderedContentControl>
+                            <CheckBox Style="{StaticResource Switch}" Margin="-12,4,-12,0" Content="Прискорення вказівника" IsChecked="{Binding Mouse.Acceleration}" ToolTip="Для ігор його зазвичай вимикають" />
+                            <CheckBox Style="{StaticResource Switch}" Margin="-12,0" Content="Для лівої руки" IsChecked="{Binding Mouse.Swap}" ToolTip="Міняє місцями ліву й праву кнопки" />
+                        </StackPanel>
+                    </Canvas>
+
+                    <!-- Keyboard -->
+                    <Canvas Visibility="{Binding DeviceView, Converter={StaticResource ShowFor}, ConverterParameter=keyboard}">
+                        <StackPanel Canvas.Left="0" Canvas.Top="20" Width="330">
+                            <HeaderedContentControl Style="{StaticResource Tuner}" Header="Повтор утриманої клавіші" Tag="{Binding Keyboard.SpeedText}"><Slider Maximum="31" LargeChange="4" IsSnapToTickEnabled="True" Value="{Binding Keyboard.Speed}" AutomationProperties.Name="Повтор утриманої клавіші" /></HeaderedContentControl>
+                            <HeaderedContentControl Style="{StaticResource Tuner}" Header="Пауза перед повтором" Tag="{Binding Keyboard.DelayText}"><Slider Maximum="3" LargeChange="1" IsSnapToTickEnabled="True" Value="{Binding Keyboard.Delay}" AutomationProperties.Name="Пауза перед повтором" /></HeaderedContentControl>
+                            <TextBox Style="{StaticResource PlainBox}" Tag="Утримуйте клавішу, щоб перевірити" Margin="0,14,0,0" AutomationProperties.Name="Поле для перевірки повтору" />
+                        </StackPanel>
+                        <StackPanel Canvas.Left="630" Canvas.Top="10" Width="330">
+                            <CheckBox Style="{StaticResource Switch}" Margin="-12,0" Content="Блок клавіші Win" IsChecked="{Binding WinKeyLocked, Mode=OneWay}" Command="{Binding ToggleFeature}" CommandParameter="winkey" ToolTip="На клавіатурі ноутбука" />
+                            <CheckBox Style="{StaticResource Switch}" Margin="-12,0" Content="Без залипання Shift" IsChecked="{Binding Keyboard.CalmShift}" ToolTip="П’ять натискань Shift не відкриють запитання Windows" />
+                            <StackPanel Margin="0,14,0,0" Visibility="{Binding Keyboard.HasMemory, Converter={StaticResource ShowIf}}" ToolTip="Без натискань клавіатура засинає й береже заряд. Перше натискання її будить">
+                                <TextBlock Foreground="{DynamicResource Soft}" Text="Засинати через, хв" />
+                                <UniformGrid Rows="1" Height="44">
+                                    <RadioButton Style="{StaticResource Option}" GroupName="KeyboardSleep" Content="1" Command="{Binding Keyboard.PickSleep}" CommandParameter="1" IsChecked="{Binding Keyboard.SleepMinutes, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=1}" AutomationProperties.Name="Засинати через 1 хв" />
+                                    <RadioButton Style="{StaticResource Option}" GroupName="KeyboardSleep" Content="2" Command="{Binding Keyboard.PickSleep}" CommandParameter="2" IsChecked="{Binding Keyboard.SleepMinutes, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=2}" AutomationProperties.Name="Засинати через 2 хв" />
+                                    <RadioButton Style="{StaticResource Option}" GroupName="KeyboardSleep" Content="3" Command="{Binding Keyboard.PickSleep}" CommandParameter="3" IsChecked="{Binding Keyboard.SleepMinutes, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=3}" AutomationProperties.Name="Засинати через 3 хв" />
+                                    <RadioButton Style="{StaticResource Option}" GroupName="KeyboardSleep" Content="5" Command="{Binding Keyboard.PickSleep}" CommandParameter="5" IsChecked="{Binding Keyboard.SleepMinutes, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=5}" AutomationProperties.Name="Засинати через 5 хв" />
+                                    <RadioButton Style="{StaticResource Option}" GroupName="KeyboardSleep" Content="10" Command="{Binding Keyboard.PickSleep}" CommandParameter="10" IsChecked="{Binding Keyboard.SleepMinutes, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=10}" AutomationProperties.Name="Засинати через 10 хв" />
+                                    <RadioButton Style="{StaticResource Option}" GroupName="KeyboardSleep" Content="Ні" Command="{Binding Keyboard.PickSleep}" CommandParameter="0" IsChecked="{Binding Keyboard.SleepMinutes, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=0}" AutomationProperties.Name="Ніколи не засинати" />
+                                </UniformGrid>
+                            </StackPanel>
+                            <TextBlock Margin="0,14,0,0" Style="{StaticResource Quiet}" TextWrapping="Wrap" Text="Клавіатура спить. Натисніть на ній клавішу й оновіть." Visibility="{Binding Keyboard.IsAsleep, Converter={StaticResource ShowIf}}" />
+                            <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
+                                <Button Tag="{StaticResource ILight}" Content="Підсвітка" Command="{Binding OpenScene}" CommandParameter="light" />
+                                <Button Margin="10,0,0,0" Tag="{StaticResource IKeyboard}" Content="Клавіші" Command="{Binding OpenScene}" CommandParameter="keys" ToolTip="Дати клавішам іншу дію" Visibility="{Binding Keyboard.HasMemory, Converter={StaticResource ShowIf}}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Canvas>
+
+                    <!-- Headphones -->
+                    <Canvas Visibility="{Binding DeviceView, Converter={StaticResource ShowFor}, ConverterParameter=headset}">
+                        <StackPanel Canvas.Left="0" Canvas.Top="20" Width="330" DataContext="{Binding Headphones}">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Style.Triggers><DataTrigger Binding="{Binding}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" VerticalAlignment="Bottom" Margin="0,0,0,8" Style="{StaticResource Quiet}" Text="Гучність" />
+                                <TextBlock Style="{StaticResource Number}" Text="{Binding Volume}" />
+                            </DockPanel>
+                            <Slider Maximum="100" LargeChange="5" IsSnapToTickEnabled="True" Value="{Binding Volume}" AutomationProperties.Name="Гучність навушників" />
+                            <HeaderedContentControl Style="{StaticResource Tuner}" Margin="0,16,0,10" Header="Баланс" Tag="{Binding BalanceText}" Visibility="{Binding HasBalance, Converter={StaticResource ShowIf}}"><Slider Minimum="-100" Maximum="100" SmallChange="5" LargeChange="20" Value="{Binding Balance}" AutomationProperties.Name="Баланс" /></HeaderedContentControl>
+                            <Button HorizontalAlignment="Left" Margin="0,8,0,0" Tag="{StaticResource ICheck}" Content="Зробити основними" Visibility="{Binding IsDefault, Converter={StaticResource HideIf}}"
+                                    Command="{Binding DataContext.PickOutput, RelativeSource={RelativeSource AncestorType=Viewbox}}" CommandParameter="{Binding Id}" />
+                        </StackPanel>
+                        <StackPanel Canvas.Left="0" Canvas.Top="20" Width="330" Visibility="{Binding Headphones, Converter={StaticResource NullShows}}">
+                            <TextBlock Style="{StaticResource Quiet}" TextWrapping="Wrap" Text="Навушники не під’єднано. Увімкніть їх." />
+                            <Button HorizontalAlignment="Left" Margin="0,18,0,0" Tag="{StaticResource IBluetooth}" Content="Під’єднати" Command="{Binding Wireless.Connect}" IsEnabled="{Binding Wireless.CanConnect}" ToolTip="Через Bluetooth" Visibility="{Binding Wireless.IsKnown, Converter={StaticResource ShowIf}}" />
+                        </StackPanel>
+                        <StackPanel Canvas.Left="0" Canvas.Top="230" Width="330" DataContext="{Binding Receiver}" Visibility="{Binding IsHere, Converter={StaticResource ShowIf}}">
+                            <HeaderedContentControl Style="{StaticResource Tuner}" Header="Вимикати без звуку, хв" Tag="{Binding AutoOff}"><Slider Maximum="90" SmallChange="5" LargeChange="15" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding AutoOff}" ToolTip="0 — не вимикати" AutomationProperties.Name="Вимикати без звуку" /></HeaderedContentControl>
+                            <CheckBox Style="{StaticResource Switch}" Margin="-12,0" Content="Обмежити гучність" IsChecked="{Binding Limit}" />
+                        </StackPanel>
+                        <StackPanel Canvas.Left="630" Canvas.Top="20" Width="330">
+                            <HeaderedContentControl DataContext="{Binding Microphone}" Header="Мікрофон" ToolTip="{Binding Name}" Tag="{Binding Volume}">
+                                <HeaderedContentControl.Style>
+                                    <Style TargetType="HeaderedContentControl" BasedOn="{StaticResource Tuner}">
+                                        <Style.Triggers><DataTrigger Binding="{Binding}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
+                                    </Style>
+                                </HeaderedContentControl.Style>
+                                <Slider Maximum="100" LargeChange="5" IsSnapToTickEnabled="True" Value="{Binding Volume}" AutomationProperties.Name="Рівень мікрофона" />
+                            </HeaderedContentControl>
+                            <StackPanel DataContext="{Binding Receiver}" Visibility="{Binding IsHere, Converter={StaticResource ShowIf}}">
+                                <HeaderedContentControl Style="{StaticResource Tuner}" Header="Чути свій голос" Tag="{Binding Sidetone}"><Slider Maximum="10" LargeChange="2" IsSnapToTickEnabled="True" Value="{Binding Sidetone}" AutomationProperties.Name="Чути свій голос" /></HeaderedContentControl>
+                                <HeaderedContentControl Style="{StaticResource Tuner}" Header="Підсилення мікрофона" Tag="{Binding Gain}" Visibility="{Binding HasGain, Converter={StaticResource ShowIf}}"><Slider Maximum="15" LargeChange="3" IsSnapToTickEnabled="True" Value="{Binding Gain}" ToolTip="У самих навушниках" AutomationProperties.Name="Підсилення мікрофона" /></HeaderedContentControl>
+                                <HeaderedContentControl Style="{StaticResource Tuner}" Header="Індикатор вимкненого мікрофона" Tag="{Binding MuteLight}"><Slider Maximum="3" LargeChange="1" IsSnapToTickEnabled="True" Value="{Binding MuteLight}" ToolTip="0 — не світиться" AutomationProperties.Name="Індикатор вимкненого мікрофона" /></HeaderedContentControl>
+                            </StackPanel>
+                            <CheckBox Style="{StaticResource Switch}" Margin="-12,0" Content="Мікрофон навушників" IsChecked="{Binding Wireless.HasMicrophone}" Visibility="{Binding CanChooseMicrophone, Converter={StaticResource ShowIf}}"
+                                      ToolTip="Через Bluetooth звук стає як у телефоні, щойно якась програма вмикає цей мікрофон. Вимкніть його, щоб звук завжди був чистий" />
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <Button Tag="{StaticResource IEq}" Content="Еквалайзер" Command="{Binding OpenScene}" CommandParameter="audio" />
+                                <Button Margin="10,0,0,0" Tag="{StaticResource IBluetooth}" Content="Від’єднати" Command="{Binding Wireless.Disconnect}" Visibility="{Binding Wireless.CanDisconnect, Converter={StaticResource ShowIf}}" />
+                            </StackPanel>
+                            <TextBlock Style="{StaticResource Quiet}" Margin="0,18,0,0" TextWrapping="Wrap" Visibility="{Binding NeedsReceiver, Converter={StaticResource ShowIf}}"
+                                       Text="Через USB-приймач можна також чути свій голос, підсилити мікрофон, обмежити гучність і задати автовимкнення." />
+                        </StackPanel>
+                    </Canvas>
+
+                    <!-- Receiver: what works through it -->
+                    <Canvas Visibility="{Binding DeviceView, Converter={StaticResource ShowFor}, ConverterParameter=omni}">
+                        <StackPanel Canvas.Left="0" Canvas.Top="20" Width="330">
+                            <TextBlock Foreground="{DynamicResource Soft}" Text="Працюють одночасно" />
+                            <ItemsControl ItemsSource="{Binding Omni.Devices}" Focusable="False" Margin="0,8,0,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{StaticResource Bare}" Height="56" ToolTip="Відкрити налаштування" AutomationProperties.Name="{Binding Name}"
+                                                Command="{Binding DataContext.PickDevice, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding View}">
+                                            <DockPanel Height="56" Background="Transparent">
+                                                <Path Style="{StaticResource Icon}" Data="{Binding Icon}" Width="24" Height="24" Stretch="Uniform" Margin="0,0,16,0" />
+                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <ui:BatteryBar Percent="{Binding Battery, TargetNullValue=0}" Width="46" Height="18" Visibility="{Binding HasBattery, Converter={StaticResource ShowIf}}" />
+                                                    <TextBlock Text="{Binding State}" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                            </DockPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                        <StackPanel Canvas.Left="630" Canvas.Top="20" Width="330">
+                            <DockPanel Height="40" ToolTip="ROG Polling Rate Booster між приймачем і комп’ютером"><TextBlock DockPanel.Dock="Right" FontWeight="SemiBold" Text="{Binding Omni.BoosterText}" /><TextBlock Foreground="{DynamicResource Soft}" Text="Booster" /></DockPanel>
+                            <DockPanel Height="40"><TextBlock DockPanel.Dock="Right" FontWeight="SemiBold" Text="{Binding Omni.LimitText}" /><TextBlock Foreground="{DynamicResource Soft}" Text="Найбільша частота миші" /></DockPanel>
+                        </StackPanel>
+                    </Canvas>
+
+                    <Button Canvas.Top="313" Canvas.Left="350" Width="260" Tag="{StaticResource ISettings}" Content="{Binding AccessoryTitle}"
+                            Command="{Binding OpenScene}" CommandParameter="actions" />
+
+                    <!-- Which device -->
+                    <UniformGrid Canvas.Left="170" Canvas.Top="404" Width="620" Height="84" Rows="1">
+                        <RadioButton Style="{StaticResource Option}" GroupName="Device" Tag="{StaticResource IMouse}" Content="{Binding Mouse.Name}" Command="{Binding PickDevice}" CommandParameter="mouse" IsChecked="{Binding DeviceView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=mouse}" />
+                        <RadioButton Style="{StaticResource Option}" GroupName="Device" Tag="{StaticResource IKeyboard}" Content="{Binding Keyboard.Name}" Command="{Binding PickDevice}" CommandParameter="keyboard" IsChecked="{Binding DeviceView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=keyboard}" />
+                        <RadioButton Style="{StaticResource Option}" GroupName="Device" Tag="{StaticResource IHeadphones}" Command="{Binding PickDevice}" CommandParameter="headset" IsChecked="{Binding DeviceView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=headset}">
+                            <TextBlock Text="{Binding HeadphonesName}" TextTrimming="CharacterEllipsis" MaxWidth="150" />
+                        </RadioButton>
+                        <RadioButton Style="{StaticResource Option}" GroupName="Device" Tag="{StaticResource IUsb}" Content="ROG Omni" Visibility="{Binding Omni.IsHere, Converter={StaticResource ShowIf}}" Command="{Binding PickDevice}" CommandParameter="omni" IsChecked="{Binding DeviceView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=omni}" />
+                    </UniformGrid>
+
+                    <!-- Everything that is connected, for a closer look -->
+                    <ItemsControl Canvas.Left="0" Canvas.Top="440" Width="200" ItemsSource="{Binding Devices}" Focusable="False">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource IconButton}" Width="36" Foreground="{DynamicResource Soft}" Tag="{Binding Icon}" Command="{Binding Diagnose}" ToolTip="{Binding Details}" ToolTipService.InitialShowDelay="200"
+                                        AutomationProperties.Name="{Binding Name, StringFormat=Діагностика: {0}}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Button Canvas.Left="912" Canvas.Top="436" Width="48" Height="48" Style="{StaticResource IconButton}" Tag="{StaticResource IRefresh}" ToolTip="Шукати ще раз" AutomationProperties.Name="Шукати пристрої ще раз" Command="{Binding RefreshDevices}" />
+                </Canvas>
+            </Viewbox>
+
+            <!-- Diagnostics cover the scene until they are closed -->
+            <Grid Background="{DynamicResource WindowFill}" Visibility="{Binding HasDiagnostics, Converter={StaticResource ShowIf}}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="44,24,96,24" Focusable="False">
+                    <TextBlock Text="{Binding DiagnosticsOutput}" FontFamily="Cascadia Mono, Consolas" FontSize="13" Foreground="{DynamicResource Soft}" TextWrapping="Wrap" />
+                </ScrollViewer>
+                <Button Style="{StaticResource IconButton}" Width="48" Height="48" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,16,32,0" Tag="{StaticResource IClose}" ToolTip="Закрити діагностику" AutomationProperties.Name="Закрити діагностику" Command="{Binding CloseDiagnostics}" />
+            </Grid>
+        </Grid>
+    </DataTemplate>
+
+    <!-- ===== Keys: the keyboard itself, under it what the chosen key does ===== -->
+    <Style x:Key="KeyCap" TargetType="Button">
+        <Setter Property="Foreground" Value="{DynamicResource Soft}" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid Background="Transparent">
+                        <ui:CutBorder x:Name="Edge" Cut="7" BorderBrush="{DynamicResource Track}" BorderThickness="1.5" />
+                        <TextBlock x:Name="Was" Text="{Binding Key.Name}" FontSize="10" Foreground="{DynamicResource Soft}" Margin="9,3,0,0" Visibility="Collapsed" />
+                        <TextBlock x:Name="Label" Text="{Binding Label}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <Path x:Name="Mark" Data="M4 0H28L24 4H0Z" Fill="{DynamicResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,4" Visibility="Hidden" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsChanged}" Value="True">
+                            <Setter TargetName="Was" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="Label" Property="Margin" Value="0,10,0,0" />
+                            <Setter TargetName="Label" Property="FontSize" Value="12" />
+                            <Setter TargetName="Label" Property="FontWeight" Value="SemiBold" />
+                            <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+                            <Setter TargetName="Edge" Property="BorderBrush" Value="{DynamicResource Soft}" />
+                        </DataTrigger>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource Ink}" /><Setter TargetName="Edge" Property="BorderBrush" Value="{DynamicResource Soft}" /></Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Edge" Property="BorderBrush" Value="{DynamicResource Ink}" /></Trigger>
+                        <DataTrigger Binding="{Binding IsPicked}" Value="True">
+                            <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+                            <Setter TargetName="Edge" Property="BorderBrush" Value="{DynamicResource Ink}" />
+                            <Setter TargetName="Edge" Property="BorderThickness" Value="2" />
+                            <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding CanChange}" Value="False"><Setter Property="Opacity" Value="0.45" /></DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <DataTemplate x:Key="Scene.keys">
+        <Viewbox Margin="24,0" DataContext="{Binding Tag.KeyMap, RelativeSource={RelativeSource AncestorType=ContentControl}}">
+            <Canvas Width="960" Height="500">
+                <ItemsControl Width="960" Height="260" ItemsSource="{Binding Keys}" Focusable="False" IsEnabled="{Binding IsReady}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><Canvas /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemContainerStyle>
+                        <Style TargetType="ContentPresenter"><Setter Property="Canvas.Left" Value="{Binding X}" /><Setter Property="Canvas.Top" Value="{Binding Y}" /></Style>
+                    </ItemsControl.ItemContainerStyle>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Style="{StaticResource KeyCap}" Width="{Binding Width}" Height="{Binding Height}" IsEnabled="{Binding CanChange}" AutomationProperties.Name="{Binding Key.Name, StringFormat=Клавіша {0}}"
+                                    Command="{Binding DataContext.PickKey, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Canvas.Left="3" Canvas.Top="276" FontSize="24" FontWeight="SemiBold" Text="{Binding PickedText}" Visibility="{Binding IsReady, Converter={StaticResource ShowIf}}" />
+                <TextBlock Canvas.Left="3" Canvas.Top="280" Style="{StaticResource Quiet}" Text="Клавіатура не відповідає. Натисніть на ній будь-яку клавішу й відкрийте сторінку ще раз." Visibility="{Binding IsReady, Converter={StaticResource HideIf}}" />
+                <StackPanel Canvas.Right="3" Canvas.Top="270" Orientation="Horizontal">
+                    <Button Tag="{StaticResource IKeyboard}" Content="Звичайна" Command="{Binding Restore}" ToolTip="Повернути вибраній клавіші її дію" Visibility="{Binding CanRestore, Converter={StaticResource ShowIf}}" />
+                    <Button Margin="10,0,0,0" Tag="{StaticResource IRefresh}" Content="Повернути всі" Command="{Binding RestoreAll}" ToolTip="Повернути всі клавіші, які змінила ця програма" Visibility="{Binding CanRestoreAll, Converter={StaticResource ShowIf}}" />
+                </StackPanel>
+
+                <StackPanel Canvas.Left="0" Canvas.Top="324" Width="960" Visibility="{Binding HasPicked, Converter={StaticResource ShowIf}}">
+                    <ItemsControl ItemsSource="{Binding Groups}" Focusable="False">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" Width="640" HorizontalAlignment="Left" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <RadioButton Style="{StaticResource Option}" GroupName="KeyGroup" Height="42" Content="{Binding Name}" Command="{Binding DataContext.PickGroup, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Name}">
+                                    <RadioButton.IsChecked>
+                                        <MultiBinding Converter="{StaticResource Same}" Mode="OneWay">
+                                            <Binding Path="Name" /><Binding Path="DataContext.Group" RelativeSource="{RelativeSource AncestorType=ItemsControl}" />
+                                        </MultiBinding>
+                                    </RadioButton.IsChecked>
+                                </RadioButton>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <ItemsControl ItemsSource="{Binding Choices}" Focusable="False" Margin="0,8,0,0">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <RadioButton Style="{StaticResource Option}" Height="40" MinWidth="40" Content="{Binding Name}" IsChecked="{Binding IsPicked, Mode=OneWay}" AutomationProperties.Name="{Binding Name}"
+                                             Command="{Binding DataContext.PickAction, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}">
+                                    <RadioButton.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" Margin="10,0" FontWeight="Normal" /></DataTemplate></RadioButton.ContentTemplate>
+                                </RadioButton>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Canvas>
+        </Viewbox>
+    </DataTemplate>
+
+    <!-- ===== Settings and laptop switches ===== -->
+    <DataTemplate x:Key="Scene.settings">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" DataContext="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContentControl}}">
+            <Grid MaxWidth="1000" Margin="44,24" VerticalAlignment="Center">
+                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="110" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center">
+                    <CheckBox Style="{StaticResource Switch}" Tag="{StaticResource IWindows}" Content="Блок клавіші Win" IsChecked="{Binding WinKeyLocked, Mode=OneWay}" Command="{Binding ToggleFeature}" CommandParameter="winkey" />
+                    <!-- Windows switches the touchpad itself: the BIOS command for it turns some laptops off -->
+                    <Button Style="{StaticResource Bare}" Height="52" Command="{Binding OpenTouchpad}" ToolTip="Відкрити параметри сенсорної панелі у Windows">
+                        <DockPanel Margin="12,0" Height="52">
+                            <Path DockPanel.Dock="Right" Style="{StaticResource Icon}" Data="{StaticResource ILink}" Margin="0,0,16,0" />
+                            <Path Style="{StaticResource Icon}" Data="{StaticResource ITouchpad}" Width="20" Height="20" Stretch="Uniform" Margin="0,0,16,0" />
+                            <TextBlock Text="Сенсорна панель" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Button>
+                    <CheckBox Style="{StaticResource Switch}" Tag="{StaticResource IGpu}" Content="Dynamic Boost" IsChecked="{Binding DynamicBoostEnabled, Mode=OneWay}" Command="{Binding ToggleFeature}" CommandParameter="dynboost" ToolTip="Більше потужності відеокарті" />
+                    <CheckBox Style="{StaticResource Switch}" Tag="{StaticResource IPower}" Content="Запуск із Windows" IsChecked="{Binding StartWithWindows}" />
+                    <CheckBox Style="{StaticResource Switch}" Tag="{StaticResource ITray}" Content="Закривати в трей" IsChecked="{Binding MinimizeToTray}" />
+                    <CheckBox Style="{StaticResource Switch}" Tag="{StaticResource IMonitor}" Content="Монітор після сну" IsChecked="{Binding RenewMonitor}" ToolTip="Після сну чи гібернації під’єднує зовнішній монітор заново, щоб він не лишався чорним. Екрани на мить блимнуть" />
+                    <DockPanel Margin="12,10,0,0" ToolTip="Як часто читати датчики">
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource IClock}" Width="20" Height="20" Stretch="Uniform" Margin="0,0,16,0" />
+                        <UniformGrid DockPanel.Dock="Right" Rows="1" Width="168" Height="44">
+                            <RadioButton Style="{StaticResource Option}" Content="1 с" Command="{Binding PickInterval}" CommandParameter="1000" IsChecked="{Binding PollSeconds, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=1}" />
+                            <RadioButton Style="{StaticResource Option}" Content="2 с" Command="{Binding PickInterval}" CommandParameter="2000" IsChecked="{Binding PollSeconds, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=2}" />
+                            <RadioButton Style="{StaticResource Option}" Content="5 с" Command="{Binding PickInterval}" CommandParameter="5000" IsChecked="{Binding PollSeconds, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=5}" />
+                        </UniformGrid>
+                        <TextBlock Text="Частота датчиків" VerticalAlignment="Center" />
+                    </DockPanel>
+                </StackPanel>
+                <Path Grid.Column="1" Data="M60 0L0 170" Stretch="Fill" Width="70" Style="{StaticResource Leader}" />
+                <ItemsControl Grid.Column="2" ItemsSource="{Binding Modules}" Focusable="False" VerticalAlignment="Center">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <CheckBox Style="{StaticResource Switch}" Height="46" Tag="{Binding Icon}" IsChecked="{Binding IsEnabled}" ToolTip="{Binding Details}" AutomationProperties.Name="{Binding Name}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding Name}" />
+                                    <Path Style="{StaticResource Icon}" Data="{StaticResource IWarn}" Stroke="{DynamicResource Warm}" Margin="10,0,0,0" ToolTip="Недоступний на цьому ПК" Visibility="{Binding IsMissing, Converter={StaticResource ShowIf}}" />
+                                </StackPanel>
+                            </CheckBox>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Grid>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <!-- ===== Drivers: takes the whole window ===== -->
+    <Style x:Key="StateFilter" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Margin" Value="0,0,6,0" />
+        <Setter Property="BorderThickness" Value="2" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="FontSize" Value="22" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Style.Triggers>
+            <DataTrigger Value="True">
+                <DataTrigger.Binding>
+                    <MultiBinding Converter="{StaticResource Same}">
+                        <Binding Path="CommandParameter" RelativeSource="{RelativeSource Self}" /><Binding Path="DriverState" />
+                    </MultiBinding>
+                </DataTrigger.Binding>
+                <Setter Property="BorderBrush" Value="{Binding Foreground, RelativeSource={RelativeSource Self}}" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+    <DataTemplate x:Key="Scene.drivers">
+        <Grid Margin="32,16,32,0" DataContext="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContentControl}}">
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition /></Grid.RowDefinitions>
+            <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="228" /></Grid.ColumnDefinitions>
+
+            <DockPanel Grid.ColumnSpan="2" Margin="0,0,0,16">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Tag="{StaticResource IRefresh}" Content="Драйвери" Command="{Binding CheckDrivers}" ToolTip="Шукати нові драйвери у Windows Update та NVIDIA" AutomationProperties.Name="Перевірити драйвери" Margin="0,0,8,0" />
+                    <Button Tag="{StaticResource IPackage}" Content="Програми" Command="{Binding CheckPrograms}" ToolTip="Шукати оновлення програм через winget" AutomationProperties.Name="Перевірити програми" />
+                </StackPanel>
+                <Button Style="{StaticResource StateFilter}" Command="{Binding PickDriverState}" CommandParameter="fine" Tag="{StaticResource ICheck}" Content="{Binding DriversFine}" Foreground="{DynamicResource Data}" ToolTip="Актуальні" AutomationProperties.Name="Актуальні" />
+                <Button Style="{StaticResource StateFilter}" Command="{Binding PickDriverState}" CommandParameter="old" Tag="{StaticResource IClock}" Content="{Binding DriversOld}" Foreground="{DynamicResource Warm}" ToolTip="Старші за 2 роки" AutomationProperties.Name="Старші за 2 роки" />
+                <Button Style="{StaticResource StateFilter}" Command="{Binding PickDriverState}" CommandParameter="broken" Tag="{StaticResource IWarn}" Content="{Binding DriversBroken}" Foreground="{DynamicResource Hot}" ToolTip="Помилка пристрою" AutomationProperties.Name="Помилка пристрою" />
+                <TextBox Tag="Пристрій" Height="40" MaxWidth="280" HorizontalAlignment="Left" MinWidth="180" Margin="6,0,0,0" Text="{Binding DriverSearchQuery, UpdateSourceTrigger=PropertyChanged, Delay=150}" AutomationProperties.Name="Пошук драйвера" />
+            </DockPanel>
+
+            <StackPanel Grid.Row="1" Grid.ColumnSpan="2">
+                <ui:ShareBar Shares="{Binding DriverShares}" Height="12" />
+                <ProgressBar Style="{StaticResource BusyLine}" Margin="0,6,0,0" Visibility="{Binding IsDriverBusy, Converter={StaticResource ShowIf}}" />
+                <TextBlock Style="{StaticResource Quiet}" Margin="0,8,0,0" Text="{Binding DriverScanStatus}" AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+
+            <!-- Found updates -->
+            <DockPanel Grid.Row="2" Grid.ColumnSpan="2" Margin="0,16,0,0" Visibility="{Binding HasAvailableUpdates, Converter={StaticResource ShowIf}}">
+                <StackPanel DockPanel.Dock="Right" VerticalAlignment="Bottom">
+                    <Button Style="{StaticResource Primary}" Tag="{StaticResource IDownload}" Content="Завантажити й встановити" Command="{Binding InstallUpdates}"
+                            Visibility="{Binding HasInstallableUpdates, Converter={StaticResource ShowIf}}" IsEnabled="{Binding IsDriverBusy, Converter={StaticResource Isnt}, ConverterParameter=True}" />
+                    <Button Margin="0,8,0,0" Tag="{StaticResource IClose}" Content="Скасувати" Command="{Binding CancelUpdates}" Visibility="{Binding IsInstalling, Converter={StaticResource ShowIf}}" />
+                </StackPanel>
+                <ScrollViewer MaxHeight="150" VerticalScrollBarVisibility="Auto" Margin="0,0,16,0" Focusable="False">
+                    <ItemsControl ItemsSource="{Binding AvailableUpdates}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Height="40" ToolTip="{Binding Description}">
+                                    <DockPanel>
+                                        <CheckBox IsChecked="{Binding IsSelected}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Title}" Visibility="{Binding CanInstall, Converter={StaticResource ShowIf}}" />
+                                        <Path x:Name="State" Style="{StaticResource Icon}" Width="20" Data="{StaticResource ICheck}" Margin="0,0,10,0" Visibility="Collapsed" />
+                                        <TextBlock x:Name="Status" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Text="{Binding Status}" Margin="12,0" />
+                                        <TextBlock Style="{StaticResource Name}" Text="{Binding Title}" />
+                                    </DockPanel>
+                                    <ui:LevelBar x:Name="Level" Percent="{Binding Percent}" Height="5" VerticalAlignment="Bottom" Visibility="Collapsed" />
+                                </Grid>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding Stage}" Value="Working"><Setter TargetName="Level" Property="Visibility" Value="Visible" /></DataTrigger>
+                                    <DataTrigger Binding="{Binding Stage}" Value="Done"><Setter TargetName="State" Property="Visibility" Value="Visible" /></DataTrigger>
+                                    <DataTrigger Binding="{Binding Stage}" Value="Failed"><Setter TargetName="Status" Property="Foreground" Value="{DynamicResource Hot}" /></DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </DockPanel>
+
+            <DataGrid Grid.Row="3" Margin="0,16,0,0" ItemsSource="{Binding FilteredDrivers}" EnableRowVirtualization="True" AutomationProperties.Name="Встановлені драйвери">
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Width="40" CanUserResize="False" SortMemberPath="StatusText">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Path x:Name="State" Style="{StaticResource Icon}" Data="{StaticResource ICheck}" Stroke="{DynamicResource Data}" ToolTip="{Binding StatusText}" AutomationProperties.Name="{Binding StatusText}" />
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding IsOutdatedHint}" Value="True">
+                                        <Setter TargetName="State" Property="Data" Value="{StaticResource IClock}" /><Setter TargetName="State" Property="Stroke" Value="{DynamicResource Warm}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding HasProblem}" Value="True">
+                                        <Setter TargetName="State" Property="Data" Value="{StaticResource IWarn}" /><Setter TargetName="State" Property="Stroke" Value="{DynamicResource Hot}" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Пристрій" Width="2.4*" MinWidth="160" SortMemberPath="DeviceName">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <DockPanel>
+                                    <Path Style="{StaticResource Icon}" Data="{Binding DeviceClass, Converter={StaticResource KindIcon}}" Margin="0,0,12,0" Stroke="{DynamicResource Soft}" ToolTip="{Binding DeviceClass}" />
+                                    <TextBlock Style="{StaticResource Name}" Text="{Binding DeviceName}" />
+                                </DockPanel>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Виробник" Width="*" Binding="{Binding Manufacturer}" ElementStyle="{StaticResource Name}" />
+                    <DataGridTextColumn Header="Версія" Width="118" Binding="{Binding DriverVersion}" ElementStyle="{StaticResource Name}" />
+                    <DataGridTextColumn Header="Дата" Width="106" Binding="{Binding DriverDateDisplay}" ElementStyle="{StaticResource Name}" />
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <!-- Vendor software running in the background, and vendor sites -->
+            <ScrollViewer Grid.Row="3" Grid.Column="1" Margin="24,24,0,0" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <ItemsControl ItemsSource="{Binding BloatwareList}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Height="38" ToolTip="{Binding Recommendation}">
+                                    <Path x:Name="State" Style="{StaticResource Icon}" Data="{StaticResource ICheck}" Stroke="{DynamicResource Data}" Margin="0,0,12,0" ToolTip="Не працює у фоні" />
+                                    <TextBlock x:Name="Memory" DockPanel.Dock="Right" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding MemoryUsageMb, StringFormat={}{0:0} МБ}" Visibility="Collapsed" />
+                                    <TextBlock Style="{StaticResource Name}" Text="{Binding VendorName}" />
+                                </DockPanel>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding IsDetected}" Value="True">
+                                        <Setter TargetName="State" Property="Data" Value="{StaticResource IMemory}" />
+                                        <Setter TargetName="State" Property="Stroke" Value="{DynamicResource Warm}" />
+                                        <Setter TargetName="State" Property="ToolTip" Value="Працює у фоні" />
+                                        <Setter TargetName="Memory" Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                    <!-- Only a service runs, so there is no process memory to show -->
+                                    <DataTrigger Binding="{Binding RunningProcessCount}" Value="0"><Setter TargetName="Memory" Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Border Style="{StaticResource Divider}" Margin="0,10" />
+                    <ItemsControl ItemsSource="{Binding VendorLinks}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource IconButton}" Width="NaN" HorizontalAlignment="Left" Padding="0" Tag="{StaticResource ILink}" ToolTip="{Binding Title}"
+                                        Command="{Binding DataContext.OpenLink, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding ExternalUrl}">
+                                    <TextBlock x:Name="Site" Text="{Binding Title}" TextTrimming="CharacterEllipsis" MaxWidth="200" />
+                                </Button>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding Id}" Value="vendor_gigabyte"><Setter TargetName="Site" Property="Text" Value="GIGABYTE" /></DataTrigger>
+                                    <DataTrigger Binding="{Binding Id}" Value="vendor_nvidia"><Setter TargetName="Site" Property="Text" Value="NVIDIA" /></DataTrigger>
+                                    <DataTrigger Binding="{Binding Id}" Value="vendor_intel"><Setter TargetName="Site" Property="Text" Value="Intel" /></DataTrigger>
+                                    <DataTrigger Binding="{Binding Id}" Value="vendor_sdio"><Setter TargetName="Site" Property="Text" Value="Snappy Driver Installer" /></DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </DataTemplate>
+</ResourceDictionary>
