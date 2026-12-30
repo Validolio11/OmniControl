@@ -968,7 +968,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             HearEqualizer();
             if (enabled) await ApplySoundAsync();
-            else if (_hearsEqualizer) await _audioPlugin.Equalizer.TurnOffAsync();
+            else
+            {
+                if (_hearsEqualizer) await _audioPlugin.Equalizer.TurnOffAsync();
+                _voiceState = await _audioPlugin.Voice.FollowAsync(null);
+            }
+            if (enabled && _soundWatch != null) await FollowSoundAsync();
         }
         if (enabled) await Task.WhenAll(RestoreLightsAsync(), RefreshDevicesAsync(), RefreshAudioAsync());
         if (pluginId == _hidRgbPlugin.Id) UpdateInput();

@@ -8,6 +8,7 @@ using static OmniControl.Core.Models.PerformanceProfile;
 namespace OmniControl.Tests.Reliability;
 
 /// <summary>The profile that follows what the laptop does.</summary>
+[Collection("settings folder")]
 public sealed class AutoTests
 {
     private static readonly TimeSpan Look = TimeSpan.FromSeconds(4);

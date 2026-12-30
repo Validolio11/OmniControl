@@ -79,7 +79,7 @@ public sealed record AudioRoute(string TargetId, string CarrierId, float Carrier
     /// <summary>A small second process that waits for this one to end and then checks the sound.</summary>
     public static Process? StartGuard()
     {
-        if (Environment.ProcessPath is not { } exe || !Path.GetFileName(exe).StartsWith("OmniControl", StringComparison.OrdinalIgnoreCase)) return null;
+        if (Environment.ProcessPath is not { } exe || !Path.GetFileName(exe).Equals("OmniControl.exe", StringComparison.OrdinalIgnoreCase)) return null;
         return Process.Start(new ProcessStartInfo(exe, $"{GuardArgument} {Environment.ProcessId}") { UseShellExecute = false, CreateNoWindow = true });
     }
 
@@ -87,6 +87,7 @@ public sealed record AudioRoute(string TargetId, string CarrierId, float Carrier
     {
         try { using var app = Process.GetProcessById(processId); app.WaitForExit(); }
         catch (ArgumentException) { }
+        VoiceRoute.RestoreIfLeft();
         RestoreIfLeft();
     }
 }

@@ -506,7 +506,7 @@
             <Button x:Name="Forget" Grid.Column="3" Grid.RowSpan="2" Style="{StaticResource IconButton}" HorizontalAlignment="Right" VerticalAlignment="Center" Tag="{StaticResource IClose}" Visibility="Collapsed"
                     Command="{Binding DataContext.ForgetSound, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Id}" ToolTip="Прибрати з черги" AutomationProperties.Name="{Binding Name, StringFormat=Прибрати з черги: {0}}" />
             <Slider x:Name="Level" Grid.Row="1" Grid.Column="2" Maximum="100" LargeChange="5" IsSnapToTickEnabled="True" Value="{Binding Volume}" AutomationProperties.Name="{Binding Name}" />
-            <TextBlock x:Name="Note" Grid.Row="1" Grid.Column="2" Height="32" Style="{StaticResource Quiet}" Text="Передає звук еквалайзеру" Visibility="Collapsed" />
+            <TextBlock x:Name="Note" Grid.Row="1" Grid.Column="2" Height="32" Style="{StaticResource Quiet}" Text="{Binding NoteText}" Visibility="Collapsed" />
             <StackPanel Grid.Column="4" Grid.RowSpan="2" VerticalAlignment="Center" HorizontalAlignment="Right">
                 <Button x:Name="Up" Style="{StaticResource IconButton}" Width="32" Height="28" Tag="{StaticResource IUp}" Foreground="{DynamicResource Soft}" ToolTip="Вище в черзі" AutomationProperties.Name="{Binding Name, StringFormat=Вище в черзі: {0}}"
                         Command="{Binding DataContext.RaiseSound, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Id}" />
@@ -533,7 +533,6 @@
                 <Setter TargetName="Level" Property="Visibility" Value="Collapsed" />
                 <Setter TargetName="Percent" Property="Visibility" Value="Collapsed" />
                 <Setter TargetName="Note" Property="Visibility" Value="Visible" />
-                <Setter TargetName="Note" Property="Text" Value="{Binding AwayText}" />
                 <Setter TargetName="Mute" Property="IsEnabled" Value="False" />
             </DataTrigger>
             <DataTrigger Binding="{Binding IsHere}" Value="False"><Setter TargetName="Forget" Property="Visibility" Value="Visible" /></DataTrigger>
@@ -549,7 +548,15 @@
                         <TextBlock FontSize="20" FontWeight="SemiBold" Text="Динаміки" />
                     </DockPanel>
                     <ItemsControl ItemsSource="{Binding Outputs}" ItemTemplate="{StaticResource SoundRow}" Focusable="False" Margin="0,6,0,0" AutomationProperties.Name="Черга динаміків" />
-                    <TextBlock FontSize="20" FontWeight="SemiBold" Text="Мікрофони" Margin="0,22,0,0" ToolTip="Працює перший мікрофон, який під’єднано" Visibility="{Binding HasMicrophones, Converter={StaticResource ShowIf}}" />
+                    <DockPanel Margin="0,16,0,0" Visibility="{Binding HasMicrophones, Converter={StaticResource ShowIf}}">
+                        <CheckBox DockPanel.Dock="Right" Width="214" Height="40" Margin="0,0,-12,0" Style="{StaticResource Switch}" Content="Чистий голос" IsChecked="{Binding CleanVoice}"
+                                  ToolTip="Нейромережа прибирає вентилятори, клавіатуру й інший шум з вашого мікрофона. У програмі має бути вибрано типовий мікрофон або «Stereo Mix». Працює, поки ви слухаєте в навушниках" />
+                        <TextBlock FontSize="20" FontWeight="SemiBold" Text="Мікрофони" VerticalAlignment="Center" ToolTip="Працює перший мікрофон, який під’єднано" />
+                    </DockPanel>
+                    <DockPanel Margin="0,4,0,4" Visibility="{Binding HasVoiceProblem, Converter={StaticResource ShowIf}}">
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource IWarn}" Stroke="{DynamicResource Warm}" VerticalAlignment="Top" Margin="0,2,10,0" />
+                        <TextBlock Style="{StaticResource Quiet}" Text="{Binding VoiceProblem}" />
+                    </DockPanel>
                     <ItemsControl ItemsSource="{Binding Microphones}" ItemTemplate="{StaticResource SoundRow}" Focusable="False" Margin="0,6,0,0" AutomationProperties.Name="Черга мікрофонів" />
                 </StackPanel>
                 <TextBlock Style="{StaticResource Quiet}" Text="Аудіопристроїв не знайдено" HorizontalAlignment="Center" Visibility="{Binding HasSound, Converter={StaticResource HideIf}}" />

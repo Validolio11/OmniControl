@@ -40,6 +40,8 @@ public sealed class Equalizer : IMMNotificationClient, IDisposable
     /// <summary>The output the user really hears, or null when the equalizer is off.</summary>
     public string? TargetId => _route?.TargetId;
     public string? CarrierId => _route?.CarrierId;
+    /// <summary>An output with another task: no sound of the equalizer may get into it.</summary>
+    public Func<string?>? Reserved { get; set; }
     /// <summary>The volume icon of Windows has to show a muted output while the equalizer works.</summary>
     public bool ShowsMuted => _route is { MonitorVolume: null };
     public int Dropouts => _pump?.Dropouts ?? 0;
@@ -174,12 +176,12 @@ public sealed class Equalizer : IMMNotificationClient, IDisposable
     /// <summary>Picks a quiet second output. Displays come first: they add no sound effects of their own.</summary>
     private string? Carrier(string targetId)
     {
-        string? best = null;
+        string? best = null, reserved = Reserved?.Invoke();
         int bestRank = int.MaxValue;
         foreach (var device in _devices.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
             using (device)
             {
-                if (device.ID == targetId || AudioKind.IsBluetooth(device)) continue;
+                if (device.ID == targetId || device.ID == reserved || AudioKind.IsBluetooth(device)) continue;
                 int rank = AudioKind.NameOf(device).Contains("virtual", StringComparison.OrdinalIgnoreCase) ? 0
                     : AudioKind.FormFactor(device) is AudioKind.Display or AudioKind.Spdif or AudioKind.OtherDigital ? 1 : 2;
                 if (rank < bestRank) (best, bestRank) = (device.ID, rank);

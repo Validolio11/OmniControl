@@ -215,7 +215,13 @@ public sealed partial class MainViewModel
         _eqState = _audioPlugin.Equalizer.State;
         OnPropertyChanged(nameof(EqProblem));
         OnPropertyChanged(nameof(HasEqProblem));
-        await RefreshAudioAsync();
+        // Another silent output was chosen, perhaps the one the cleaned voice needs.
+        if (_soundWatch != null && CleanVoice && _eqCarrier != _audioPlugin.Equalizer.CarrierId)
+        {
+            _eqCarrier = _audioPlugin.Equalizer.CarrierId;
+            await FollowSoundAsync();
+        }
+        else await RefreshAudioAsync();
     });
 }
 

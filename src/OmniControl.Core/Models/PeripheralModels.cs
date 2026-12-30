@@ -42,6 +42,8 @@ public sealed class AudioEndpointInfo
     public bool IsReceiver { get; set; }
     /// <summary>The muted output the equalizer takes the sound from.</summary>
     public bool IsCarrier { get; set; }
+    /// <summary>The muted output that carries the cleaned voice to the programs.</summary>
+    public bool IsVoiceCarrier { get; set; }
 }
 
 public sealed class AudioEqPreset

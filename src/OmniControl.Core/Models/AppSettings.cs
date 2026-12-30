@@ -62,6 +62,8 @@ public sealed class AppSettings
     /// <summary>In the order the user wants them; the first one that is connected is used.</summary>
     public List<QueuedSound> SoundOutputs { get; set; } = new();
     public List<QueuedSound> SoundMicrophones { get; set; } = new();
+    /// <summary>Programs get the microphone without noise.</summary>
+    public bool CleanVoice { get; set; }
 
     public string SelectedAudioEqPreset { get; set; } = "flat";
     public double[] CustomEqGains { get; set; } = new double[10];

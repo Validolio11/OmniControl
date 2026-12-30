@@ -43,12 +43,13 @@ public static class NovaAudio
         catch (Exception ex) when (ex is COMException or InvalidCastException or ArgumentException or InvalidOperationException) { return default; }
     }
 
-    public static bool? ToggleMic()
+    /// <param name="microphoneId">The real one when programs get a cleaned one.</param>
+    public static bool? ToggleMic(string? microphoneId = null)
     {
         try
         {
             using var devices = new MMDeviceEnumerator();
-            string? id = DefaultOutput.Get(devices, DataFlow.Capture);
+            string? id = microphoneId ?? DefaultOutput.Get(devices, DataFlow.Capture);
             if (id == null) return null;
             using var mic = devices.GetDevice(id);
             return mic.AudioEndpointVolume.Mute = !mic.AudioEndpointVolume.Mute;

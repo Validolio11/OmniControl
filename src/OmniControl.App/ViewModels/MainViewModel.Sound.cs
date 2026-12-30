@@ -34,6 +34,33 @@ public sealed partial class MainViewModel
     private List<QueuedSound> QueueOf(bool isCapture) => isCapture ? Settings.SoundMicrophones : Settings.SoundOutputs;
     private bool IsUsable(AudioEndpointInfo device) => !(device.IsReceiver && _isHeadsetOff);
 
+    private VoiceState _voiceState;
+    private string? _eqCarrier;
+
+    public bool CleanVoice
+    {
+        get => Settings.CleanVoice;
+        set
+        {
+            if (value == Settings.CleanVoice) return;
+            Settings.CleanVoice = value;
+            _settingsService.Save();
+            OnPropertyChanged();
+            StatusToast = value ? "Вмикаю очищення голосу…" : "Очищення голосу вимкнено";
+            _ = FollowSoundAsync();
+        }
+    }
+
+    /// <summary>Why the voice is not cleaned although it should be.</summary>
+    public string VoiceProblem => !CleanVoice ? "" : _voiceState switch
+    {
+        VoiceState.NoMix => "Звукова карта не має робочого «Stereo Mix», а без нього очищений голос не передати програмам.",
+        VoiceState.OutputInUse => "Чекає на навушники: динаміки ноутбука зараз зайняті.",
+        VoiceState.Failed => "Не вдалося ввімкнути очищення. Вимкніть його й увімкніть ще раз.",
+        _ => ""
+    };
+    public bool HasVoiceProblem => VoiceProblem.Length > 0;
+
     private void BuildSound()
     {
         RaiseSound = new RelayCommand(async p => await MoveSoundAsync(p as string, -1));
@@ -56,6 +83,7 @@ public sealed partial class MainViewModel
         _receiverTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
         _receiverTimer.Tick += (_, _) => _ = LookAtReceiverAsync();
         _receiverTimer.Start();
+        _audioPlugin.Voice.Broken += () => System.Windows.Application.Current?.Dispatcher.InvokeAsync(() => OnSoundChanged(true));
         _ = FollowSoundAsync();
     }
 
@@ -114,20 +142,41 @@ public sealed partial class MainViewModel
             {
                 var usable = _sounds.Where(s => s.IsCapture == isCapture && IsUsable(s)).ToList();
                 if (SoundQueue.Choose(QueueOf(isCapture), usable) is not { } id || usable.First(s => s.Id == id) is not { IsDefault: false } device) continue;
+                // That output stands muted at full level while it carries the voice. It is given back before anybody listens to it.
+                if (id == _audioPlugin.Voice.CarrierId) await _audioPlugin.Voice.FollowAsync(null);
                 bool ok = await _audioPlugin.SetDefaultEndpointAsync(id);
                 StatusToast = ok ? $"{(isCapture ? "Мікрофон" : "Звук")}: {device.Name}" : $"Не вдалося перемкнути на «{device.Name}»";
             }
+            await FollowVoiceAsync();
         }
         finally { _soundGate.Release(); }
         await RefreshAudioAsync();
     }
 
+    /// <summary>The first microphone of the queue goes through the network, as long as its way to the programs is free.</summary>
+    private async Task FollowVoiceAsync()
+    {
+        var before = _voiceState;
+        if (!CleanVoice) _voiceState = await _audioPlugin.Voice.FollowAsync(null);
+        else
+        {
+            var now = await _audioPlugin.GetAudioEndpointsAsync();
+            string? microphone = SoundQueue.Choose(Settings.SoundMicrophones, now.Where(s => s.IsCapture && IsUsable(s)));
+            _voiceState = await _audioPlugin.Voice.FollowAsync(microphone, now.FirstOrDefault(s => s is { IsCapture: false, IsDefault: true })?.Id, now.FirstOrDefault(s => s.IsCarrier)?.Id);
+        }
+        if (_voiceState != before && _voiceState == VoiceState.On) StatusToast = "Голос очищується, щойно програма слухає мікрофон";
+        OnPropertyChanged(nameof(VoiceProblem));
+        OnPropertyChanged(nameof(HasVoiceProblem));
+    }
+
     private void LearnSound()
     {
+        // Until 1.38.0 it stood among the microphones when it was switched on.
+        bool hadMix = Settings.SoundMicrophones.RemoveAll(q => VoiceCleaner.IsMix(q.Name)) > 0;
         // Both queues, so no short circuit here.
         bool isChanged = SoundQueue.Learn(Settings.SoundOutputs, _sounds.Where(s => !s.IsCapture).ToList());
         isChanged |= SoundQueue.Learn(Settings.SoundMicrophones, _sounds.Where(s => s.IsCapture).ToList());
-        if (isChanged) _settingsService.Save();
+        if (isChanged || hadMix) _settingsService.Save();
     }
 
     private Task MoveSoundAsync(string? id, int by)

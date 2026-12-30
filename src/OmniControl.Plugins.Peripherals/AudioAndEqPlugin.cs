@@ -65,12 +65,17 @@ public sealed class AudioAndEqPlugin : IAudioPlugin
 
     /// <summary>Works on the whole sound of Windows. Nothing has to be installed for it.</summary>
     public Equalizer Equalizer => _equalizer.Value;
-    private readonly Lazy<Equalizer> _equalizer = new(() => Task.Run(() => new Equalizer()).Result);
+    private readonly Lazy<Equalizer> _equalizer;
+
+    /// <summary>Takes the noise out of the microphone for all programs.</summary>
+    public VoiceCleaner Voice { get; } = new();
+
+    public AudioAndEqPlugin() => _equalizer = new(() => Task.Run(() => new Equalizer { Reserved = () => Voice.CarrierId }).Result);
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
         // A record is left only when the program was closed by force: the sound is still on the silent output.
-        await Task.Run(AudioRoute.RestoreIfLeft, cancellationToken);
+        await Task.Run(() => { VoiceRoute.RestoreIfLeft(); AudioRoute.RestoreIfLeft(); }, cancellationToken);
         StatusMessage = "Працює";
     }
 
@@ -85,16 +90,22 @@ public sealed class AudioAndEqPlugin : IAudioPlugin
                 // While the equalizer works, Windows plays into the carrier but the user hears the target.
                 var eq = _equalizer.IsValueCreated ? Equalizer : null;
                 string? defaultRenderId = eq?.TargetId ?? DefaultOutput.Get(enumerator, DataFlow.Render);
-                string? defaultCaptureId = DefaultOutput.Get(enumerator, DataFlow.Capture);
+                string? defaultCaptureId = Voice.MicrophoneId ?? DefaultOutput.Get(enumerator, DataFlow.Capture);
 
                 foreach (var dev in enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
                 {
-                    using (dev) list.Add(BuildEndpoint(dev, false, dev.ID == defaultRenderId, dev.ID == eq?.CarrierId));
+                    using (dev)
+                    {
+                        var output = BuildEndpoint(dev, false, dev.ID == defaultRenderId, dev.ID == eq?.CarrierId);
+                        output.IsVoiceCarrier = dev.ID == Voice.CarrierId;
+                        list.Add(output);
+                    }
                 }
 
                 foreach (var dev in enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
                 {
-                    using (dev) list.Add(BuildEndpoint(dev, true, dev.ID == defaultCaptureId, false));
+                    // Not a microphone: it hears what the computer plays.
+                    using (dev) if (!VoiceCleaner.IsMix(AudioKind.NameOf(dev))) list.Add(BuildEndpoint(dev, true, dev.ID == defaultCaptureId, false));
                 }
             }
             catch (Exception ex)
@@ -170,6 +181,7 @@ public sealed class AudioAndEqPlugin : IAudioPlugin
         bool isOutput = !endpointId.StartsWith("{0.0.1.", StringComparison.Ordinal);
         if (isOutput && _equalizer.IsValueCreated && Equalizer.State == EqualizerState.On)
             return await Equalizer.ListenOnAsync(endpointId) != EqualizerState.Failed;
+        if (!isOutput && Voice.State == VoiceState.On) return await Voice.ListenToAsync(endpointId) == VoiceState.On;
         return await Task.Run(() => DefaultOutput.Set(endpointId), cancellationToken);
     }
 
@@ -177,6 +189,7 @@ public sealed class AudioAndEqPlugin : IAudioPlugin
 
     public void Dispose()
     {
+        Voice.Dispose();
         if (_equalizer.IsValueCreated) Equalizer.Dispose();
     }
 }

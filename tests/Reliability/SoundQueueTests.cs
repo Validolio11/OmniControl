@@ -7,6 +7,7 @@ using Xunit;
 namespace OmniControl.Tests.Reliability;
 
 /// <summary>The order of the sound devices and what is used when some of them are away.</summary>
+[Collection("settings folder")]
 public sealed class SoundQueueTests
 {
     private static AudioEndpointInfo Nova => new() { Id = "nova", Name = "Headphones (SteelSeries Arctis Nova 5X)", IsHeadphones = true };

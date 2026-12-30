@@ -116,7 +116,7 @@ public sealed partial class MainViewModel
         if (_isDisposed) return;
         if (action != GestureAction.Microphone) { AccessoryInput.Send(action); return; }
         if (!_audioPlugin.IsEnabled) { StatusToast = "Модуль звуку вимкнено"; return; }
-        StatusToast = await Task.Run(NovaAudio.ToggleMic) switch
+        StatusToast = await Task.Run(() => NovaAudio.ToggleMic(_audioPlugin.Voice.MicrophoneId)) switch
         {
             true => "Основний мікрофон вимкнено", false => "Основний мікрофон увімкнено", _ => "Мікрофон недоступний"
         };

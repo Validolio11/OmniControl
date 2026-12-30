@@ -48,10 +48,11 @@ public sealed class AudioItem(AudioEndpointInfo info, MainViewModel owner) : INo
     public bool IsHere { get; init; } = true;
     public bool IsHeadsetOff { get; set; }
     public bool IsAway => !IsHere || IsHeadsetOff;
-    public string AwayText => IsHeadsetOff ? "Навушники вимкнено" : "Не під’єднано";
+    /// <summary>Stands in place of the slider.</summary>
+    public string NoteText => IsHeadsetOff ? "Навушники вимкнено" : !IsHere ? "Не під’єднано" : info.IsVoiceCarrier ? "Передає програмам чистий голос" : "Передає звук еквалайзеру";
 
-    /// <summary>Passes the sound to the equalizer, so its own level means nothing now.</summary>
-    public bool IsCarrier => info.IsCarrier;
+    /// <summary>Passes the sound to the equalizer or the voice to the programs, so its own level means nothing now.</summary>
+    public bool IsCarrier => info.IsCarrier || info.IsVoiceCarrier;
     public Geometry Icon => Icons.Get(info.IsCapture ? "IMic" : "ISound");
     public Geometry MuteIcon => Icons.Get(info.IsMuted ? "IMuted" : info.IsCapture ? "IMic" : "ISound");
 
