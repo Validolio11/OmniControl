@@ -37,6 +37,9 @@ public sealed class AudioEndpointInfo
     /// <summary>From -100 (left) to 100 (right). Null when the device has no two sides.</summary>
     public int? Balance { get; set; }
     public bool IsHeadphones { get; set; }
+    public bool IsDisplay { get; set; }
+    /// <summary>Stays in Windows also when the headset itself is switched off.</summary>
+    public bool IsReceiver { get; set; }
     /// <summary>The muted output the equalizer takes the sound from.</summary>
     public bool IsCarrier { get; set; }
 }

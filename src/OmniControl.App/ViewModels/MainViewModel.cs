@@ -250,6 +250,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
         RestoreSavedControls();
         BuildCommands();
+        BuildSound();
         BuildDevices();
         BuildScenes();
     }
@@ -303,6 +304,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
         _isReady = true;
         StartAccessories();
+        StartSound();
         if (_gigabytePlugin.BlamedCommand is { } command)
             Notice?.Invoke("Команду вимкнено", $"Під час «{command}» комп’ютер раптово вимкнувся. Якщо це повториться або команда вже вимкнена, дозволити її знову можна в налаштуваннях.", "settings");
         await RestoreCardAsync();
@@ -734,6 +736,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         if (!_audioPlugin.IsEnabled)
         {
             AudioItems.Clear();
+            ShowSound();
             OnPropertyChanged(nameof(MainOutput));
             OnPropertyChanged(nameof(Headphones));
             OnPropertyChanged(nameof(HeadphonesName));
@@ -741,10 +744,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             NameDevices();
             return;
         }
-        var endpoints = await _audioPlugin.GetAudioEndpointsAsync();
+        _sounds = await _audioPlugin.GetAudioEndpointsAsync();
+        LearnSound();
         AudioItems.Clear();
-        foreach (var ep in endpoints.OrderBy(e => e.IsCapture).ThenByDescending(e => e.IsDefault))
+        foreach (var ep in _sounds.OrderBy(e => e.IsCapture).ThenByDescending(e => e.IsDefault))
             AudioItems.Add(new AudioItem(ep, this));
+        ShowSound();
         OnPropertyChanged(nameof(MainOutput));
         OnPropertyChanged(nameof(Headphones));
         OnPropertyChanged(nameof(HeadphonesName));
@@ -759,9 +764,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public async Task SetDefaultAudioAsync(string endpointId)
     {
-        bool ok = await _audioPlugin.SetDefaultEndpointAsync(endpointId);
-        await RefreshAudioAsync();
-        StatusToast = ok ? "Основний аудіопристрій змінено" : "Не вдалося перемкнути аудіо";
+        // The main device is the first of its queue, or the next change would take the sound away from it.
+        await PlaceSoundAsync(endpointId, Settings.SoundMicrophones.Any(q => q.Id == endpointId), 0);
     }
 
     public async Task ToggleAudioMuteAsync(string endpointId, bool muted)
@@ -995,6 +999,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         if (_isDisposed) return;
         _isDisposed = true;
         StopAccessories();
+        StopSound();
         _updateTimer?.Stop();
         _lightDelay?.Stop();
         if (_gainsSaver?.IsEnabled == true) { _gainsSaver.Stop(); _settingsService.Save(); }

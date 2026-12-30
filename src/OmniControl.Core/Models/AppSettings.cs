@@ -59,6 +59,10 @@ public sealed class AppSettings
     /// <summary>Devices switched off one by one.</summary>
     public List<string> DarkZones { get; set; } = new();
 
+    /// <summary>In the order the user wants them; the first one that is connected is used.</summary>
+    public List<QueuedSound> SoundOutputs { get; set; } = new();
+    public List<QueuedSound> SoundMicrophones { get; set; } = new();
+
     public string SelectedAudioEqPreset { get; set; } = "flat";
     public double[] CustomEqGains { get; set; } = new double[10];
 
@@ -72,6 +76,9 @@ public sealed class AppSettings
     public int HeadsetMuteLight { get; set; } = 3;
     public Dictionary<string, bool> EnabledPlugins { get; set; } = new();
 }
+
+/// <summary>A place in the queue of sound devices. The name finds the device again when Windows gives it another number.</summary>
+public sealed record QueuedSound(string Id, string Name);
 
 /// <summary>What Windows had set before the battery had to last. Kept in the settings, so it survives a crash.</summary>
 public sealed record BeforeBattery(int? Hertz, Guid? Overlay, uint? Boost, uint? SaverFrom, Guid? Scheme = null);

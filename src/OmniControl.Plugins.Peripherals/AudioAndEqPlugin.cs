@@ -115,7 +115,9 @@ public sealed class AudioAndEqPlugin : IAudioPlugin
             IsCapture = isCapture,
             IsDefault = isDefault,
             IsCarrier = isCarrier,
-            IsHeadphones = !isCapture && (AudioKind.FormFactor(dev) is AudioKind.Headphones or AudioKind.Headset || AudioKind.IsBluetooth(dev))
+            IsHeadphones = !isCapture && (AudioKind.FormFactor(dev) is AudioKind.Headphones or AudioKind.Headset || AudioKind.IsBluetooth(dev)),
+            IsDisplay = AudioKind.FormFactor(dev) == AudioKind.Display,
+            IsReceiver = NovaAudio.Identify(EndpointFacts.Name(dev.ID), EndpointFacts.Bus(dev.ID)) == NovaLink.Usb
         };
         try
         {

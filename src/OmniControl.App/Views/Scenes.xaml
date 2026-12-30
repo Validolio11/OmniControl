@@ -484,50 +484,75 @@
     </DataTemplate>
 
     <!-- ===== Sound: devices on the left, equalizer on the right ===== -->
+    <!-- One place in the queue of outputs or microphones -->
+    <DataTemplate x:Key="SoundRow">
+        <Grid Margin="0,7">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="26" /><ColumnDefinition Width="50" /><ColumnDefinition /><ColumnDefinition Width="62" /><ColumnDefinition Width="40" /></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
+            <TextBlock x:Name="Place" Grid.RowSpan="2" VerticalAlignment="Center" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource Soft}" Text="{Binding Place}" />
+            <Button x:Name="Mute" Grid.Column="1" Grid.RowSpan="2" Style="{StaticResource IconButton}" Width="44" Height="44" HorizontalAlignment="Left" VerticalAlignment="Center" Tag="{Binding MuteIcon}"
+                    Command="{Binding DataContext.ToggleMute, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Id}"
+                    ToolTip="Вимкнути або ввімкнути звук" AutomationProperties.Name="{Binding Name, StringFormat=Вимкнути або ввімкнути: {0}}" />
+            <!-- The name is also the button that puts the device first -->
+            <Button x:Name="Pick" Grid.Column="2" Style="{StaticResource Bare}" Foreground="{DynamicResource Soft}"
+                    Command="{Binding DataContext.PickOutput, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Id}"
+                    ToolTip="Поставити першим" AutomationProperties.Name="{Binding Name, StringFormat=Поставити першим: {0}}">
+                <DockPanel>
+                    <Path x:Name="Main" Data="M5 0H11L6 13H0Z" Fill="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" Visibility="Collapsed" />
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+            </Button>
+            <TextBlock x:Name="Percent" Grid.Column="3" Grid.RowSpan="2" TextAlignment="Right" VerticalAlignment="Center" FontSize="26" FontWeight="SemiBold" Text="{Binding Volume}" />
+            <Button x:Name="Forget" Grid.Column="3" Grid.RowSpan="2" Style="{StaticResource IconButton}" HorizontalAlignment="Right" VerticalAlignment="Center" Tag="{StaticResource IClose}" Visibility="Collapsed"
+                    Command="{Binding DataContext.ForgetSound, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Id}" ToolTip="Прибрати з черги" AutomationProperties.Name="{Binding Name, StringFormat=Прибрати з черги: {0}}" />
+            <Slider x:Name="Level" Grid.Row="1" Grid.Column="2" Maximum="100" LargeChange="5" IsSnapToTickEnabled="True" Value="{Binding Volume}" AutomationProperties.Name="{Binding Name}" />
+            <TextBlock x:Name="Note" Grid.Row="1" Grid.Column="2" Height="32" Style="{StaticResource Quiet}" Text="Передає звук еквалайзеру" Visibility="Collapsed" />
+            <StackPanel Grid.Column="4" Grid.RowSpan="2" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <Button x:Name="Up" Style="{StaticResource IconButton}" Width="32" Height="28" Tag="{StaticResource IUp}" Foreground="{DynamicResource Soft}" ToolTip="Вище в черзі" AutomationProperties.Name="{Binding Name, StringFormat=Вище в черзі: {0}}"
+                        Command="{Binding DataContext.RaiseSound, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Id}" />
+                <Button x:Name="Down" Style="{StaticResource IconButton}" Width="32" Height="28" Tag="{StaticResource IDown}" Foreground="{DynamicResource Soft}" ToolTip="Нижче в черзі" AutomationProperties.Name="{Binding Name, StringFormat=Нижче в черзі: {0}}"
+                        Command="{Binding DataContext.LowerSound, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Id}" />
+            </StackPanel>
+        </Grid>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsFirst}" Value="True"><Setter TargetName="Up" Property="Visibility" Value="Hidden" /><Setter TargetName="Pick" Property="ToolTip" Value="Перший у черзі" /></DataTrigger>
+            <DataTrigger Binding="{Binding IsLast}" Value="True"><Setter TargetName="Down" Property="Visibility" Value="Hidden" /></DataTrigger>
+            <DataTrigger Binding="{Binding IsMuted}" Value="True"><Setter TargetName="Mute" Property="Foreground" Value="{DynamicResource Hot}" /></DataTrigger>
+            <DataTrigger Binding="{Binding IsDefault}" Value="True">
+                <Setter TargetName="Pick" Property="Foreground" Value="{DynamicResource Ink}" />
+                <Setter TargetName="Place" Property="Foreground" Value="{DynamicResource Ink}" />
+                <Setter TargetName="Main" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsCarrier}" Value="True">
+                <Setter TargetName="Level" Property="Visibility" Value="Collapsed" />
+                <Setter TargetName="Percent" Property="Visibility" Value="Collapsed" />
+                <Setter TargetName="Note" Property="Visibility" Value="Visible" />
+                <Setter TargetName="Mute" Property="IsEnabled" Value="False" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsAway}" Value="True">
+                <Setter TargetName="Level" Property="Visibility" Value="Collapsed" />
+                <Setter TargetName="Percent" Property="Visibility" Value="Collapsed" />
+                <Setter TargetName="Note" Property="Visibility" Value="Visible" />
+                <Setter TargetName="Note" Property="Text" Value="{Binding AwayText}" />
+                <Setter TargetName="Mute" Property="IsEnabled" Value="False" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsHere}" Value="False"><Setter TargetName="Forget" Property="Visibility" Value="Visible" /></DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
     <DataTemplate x:Key="Scene.audio">
         <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" DataContext="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContentControl}}">
             <Grid MaxWidth="1080" Margin="44,24">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="1.15*" /><ColumnDefinition Width="96" /><ColumnDefinition /></Grid.ColumnDefinitions>
-                <ItemsControl ItemsSource="{Binding AudioItems}" Focusable="False" VerticalAlignment="Center">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Grid Margin="0,14">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="60" /><ColumnDefinition /><ColumnDefinition Width="76" /></Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
-                                <Button x:Name="Mute" Grid.RowSpan="2" Style="{StaticResource IconButton}" Width="44" Height="44" HorizontalAlignment="Left" VerticalAlignment="Center" Tag="{Binding MuteIcon}"
-                                        Command="{Binding DataContext.ToggleMute, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Id}"
-                                        ToolTip="Вимкнути або ввімкнути звук" AutomationProperties.Name="{Binding Name, StringFormat=Вимкнути або ввімкнути: {0}}" />
-                                <!-- The name is also the button that makes the device the main one -->
-                                <Button x:Name="Pick" Grid.Column="1" Style="{StaticResource Bare}" Foreground="{DynamicResource Soft}"
-                                        Command="{Binding DataContext.PickOutput, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Id}"
-                                        ToolTip="Зробити основним" AutomationProperties.Name="{Binding Name, StringFormat=Зробити основним: {0}}">
-                                    <DockPanel>
-                                        <Path x:Name="Main" Data="M5 0H11L6 13H0Z" Fill="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" Visibility="Collapsed" />
-                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                    </DockPanel>
-                                </Button>
-                                <TextBlock x:Name="Percent" Grid.Column="2" Grid.RowSpan="2" TextAlignment="Right" VerticalAlignment="Center" FontSize="26" FontWeight="SemiBold" Text="{Binding Volume}" />
-                                <Slider x:Name="Level" Grid.Row="1" Grid.Column="1" Maximum="100" LargeChange="5" IsSnapToTickEnabled="True" Value="{Binding Volume}" AutomationProperties.Name="{Binding Name}" />
-                                <TextBlock x:Name="Carrier" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Height="32" Style="{StaticResource Quiet}" Text="Передає звук еквалайзеру" Visibility="Collapsed" />
-                            </Grid>
-                            <DataTemplate.Triggers>
-                                <DataTrigger Binding="{Binding IsMuted}" Value="True"><Setter TargetName="Mute" Property="Foreground" Value="{DynamicResource Hot}" /></DataTrigger>
-                                <DataTrigger Binding="{Binding IsDefault}" Value="True">
-                                    <Setter TargetName="Pick" Property="Foreground" Value="{DynamicResource Ink}" />
-                                    <Setter TargetName="Pick" Property="ToolTip" Value="Основний пристрій" />
-                                    <Setter TargetName="Main" Property="Visibility" Value="Visible" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding IsCarrier}" Value="True">
-                                    <Setter TargetName="Level" Property="Visibility" Value="Collapsed" />
-                                    <Setter TargetName="Percent" Property="Visibility" Value="Collapsed" />
-                                    <Setter TargetName="Carrier" Property="Visibility" Value="Visible" />
-                                    <Setter TargetName="Mute" Property="IsEnabled" Value="False" />
-                                </DataTrigger>
-                            </DataTemplate.Triggers>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <TextBlock Style="{StaticResource Quiet}" Text="Аудіопристроїв не знайдено" HorizontalAlignment="Center" Visibility="{Binding AudioItems.Count, Converter={StaticResource HideIf}}" />
+                <StackPanel VerticalAlignment="Center">
+                    <DockPanel ToolTip="Звук іде на перший пристрій, який під’єднано. Коли повернеться вищий у черзі, звук повернеться до нього" Visibility="{Binding HasOutputs, Converter={StaticResource ShowIf}}">
+                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource Quiet}" Text="Працює перший доступний" />
+                        <TextBlock FontSize="20" FontWeight="SemiBold" Text="Динаміки" />
+                    </DockPanel>
+                    <ItemsControl ItemsSource="{Binding Outputs}" ItemTemplate="{StaticResource SoundRow}" Focusable="False" Margin="0,6,0,0" AutomationProperties.Name="Черга динаміків" />
+                    <TextBlock FontSize="20" FontWeight="SemiBold" Text="Мікрофони" Margin="0,22,0,0" ToolTip="Працює перший мікрофон, який під’єднано" Visibility="{Binding HasMicrophones, Converter={StaticResource ShowIf}}" />
+                    <ItemsControl ItemsSource="{Binding Microphones}" ItemTemplate="{StaticResource SoundRow}" Focusable="False" Margin="0,6,0,0" AutomationProperties.Name="Черга мікрофонів" />
+                </StackPanel>
+                <TextBlock Style="{StaticResource Quiet}" Text="Аудіопристроїв не знайдено" HorizontalAlignment="Center" Visibility="{Binding HasSound, Converter={StaticResource HideIf}}" />
                 <Path Grid.Column="1" Data="M60 0L0 170" Stretch="Fill" Width="70" Style="{StaticResource Leader}" />
 
                 <StackPanel Grid.Column="2" VerticalAlignment="Center">

@@ -36,6 +36,20 @@ public sealed class AudioItem(AudioEndpointInfo info, MainViewModel owner) : INo
     public bool IsDefault => info.IsDefault;
     public bool IsMuted => info.IsMuted;
     public bool IsHeadphones => info.IsHeadphones;
+    public bool IsReceiver => info.IsReceiver;
+
+    // ===== Its place in the queue =====
+
+    /// <summary>From 1.</summary>
+    public int Place { get; set; }
+    public bool IsFirst => Place <= 1;
+    public bool IsLast { get; set; }
+    /// <summary>False for a device that is only remembered.</summary>
+    public bool IsHere { get; init; } = true;
+    public bool IsHeadsetOff { get; set; }
+    public bool IsAway => !IsHere || IsHeadsetOff;
+    public string AwayText => IsHeadsetOff ? "Навушники вимкнено" : "Не під’єднано";
+
     /// <summary>Passes the sound to the equalizer, so its own level means nothing now.</summary>
     public bool IsCarrier => info.IsCarrier;
     public Geometry Icon => Icons.Get(info.IsCapture ? "IMic" : "ISound");
