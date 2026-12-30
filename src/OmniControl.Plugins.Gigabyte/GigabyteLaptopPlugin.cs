@@ -9,8 +9,13 @@ namespace OmniControl.Plugins.Gigabyte;
 /// </summary>
 public sealed class GigabyteLaptopPlugin : ISensorProviderPlugin, IFanAndPowerPlugin, ILightingPlugin
 {
-    private readonly GigabyteWmiClient _wmi = new();
-    private readonly LaptopLights _lights = new();
+    private readonly ILaptopBus _wmi;
+    private readonly LaptopLights _lights;
+
+    public GigabyteLaptopPlugin() : this(new GigabyteWmiClient(), new LaptopLights()) { }
+    /// <summary>For tests, which bring a laptop of their own.</summary>
+    internal GigabyteLaptopPlugin(ILaptopBus laptop, LaptopLights lights) => (_wmi, _lights) = (laptop, lights);
+
     private HardwareSnapshot _slow = new();
     private int _reads;
     private RgbColor _keyboardColor = new(0, 212, 255);

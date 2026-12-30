@@ -6,6 +6,9 @@
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="OmniControl.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="System.Management" Version="10.0.2" />
   </ItemGroup>
 </Project>

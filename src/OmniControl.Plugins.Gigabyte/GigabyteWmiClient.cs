@@ -7,7 +7,7 @@ namespace OmniControl.Plugins.Gigabyte;
 /// Direct WMI ACPI bridge to Gigabyte / AORUS EC (root\WMI: GB_WMIACPI_Get / GB_WMIACPI_Set).
 /// Replaces Gigabyte Control Center (GCC) without background bloatware.
 /// </summary>
-public sealed class GigabyteWmiClient : IDisposable
+public sealed class GigabyteWmiClient : ILaptopBus
 {
     private const string WmiNamespace = @"root\WMI";
     private const string GetClassName = "GB_WMIACPI_Get";

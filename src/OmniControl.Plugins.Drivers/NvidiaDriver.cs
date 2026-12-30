@@ -23,14 +23,20 @@ public static class NvidiaDriver
     public static async Task<IReadOnlyList<AvailableUpdateInfo>> CheckAsync(CancellationToken stop)
     {
         var (installed, name) = await Task.Run(() => (Installed(out var card), card), stop);
+        return await CheckAsync(Http, installed, name, stop);
+    }
+
+    /// <summary>The same with a given card and connection, so that tests need neither.</summary>
+    internal static async Task<IReadOnlyList<AvailableUpdateInfo>> CheckAsync(HttpClient http, Version? installed, string? name, CancellationToken stop)
+    {
         if (installed == null || name == null) return Array.Empty<AvailableUpdateInfo>();
 
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
         limit.CancelAfter(TimeSpan.FromSeconds(30));
-        if (FindProduct(await Http.GetStringAsync(Products, limit.Token), name) is not var (series, product)) return Array.Empty<AvailableUpdateInfo>();
+        if (FindProduct(await http.GetStringAsync(Products, limit.Token), name) is not var (series, product)) return Array.Empty<AvailableUpdateInfo>();
 
         int system = Environment.OSVersion.Version.Build >= 22000 ? 135 : 57;
-        var answer = await Http.GetStringAsync(
+        var answer = await http.GetStringAsync(
             $"{Lookup}?func=DriverManualLookup&psfid={series}&pfid={product}&osID={system}&languageCode=1033&beta=0&isWHQL=1&dltype=-1&dch=1&upCRD=0&sort1=0&numberOfResults=1", limit.Token);
         return ParseAnswer(answer) is { } update && Version.Parse(update.Version) > installed ? new[] { update } : Array.Empty<AvailableUpdateInfo>();
     }

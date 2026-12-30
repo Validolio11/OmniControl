@@ -30,7 +30,7 @@ public class OmniControlCoreAndPluginTests
         Assert.Equal(5, s.CustomFanCurve.Count);
     }
 
-    [Fact]
+    [Fact, Trait("Category", "LocalHardware")] // reads the real computer, so it is left out of the isolated run
     public async Task PluginManager_InitializesAndDetectsLocalHardware()
     {
         var settings = new SettingsService();
@@ -70,7 +70,7 @@ public class OmniControlCoreAndPluginTests
         Assert.Equal(3, bloat.Count);
     }
 
-    [Fact]
+    [Fact, Trait("Category", "LocalHardware")] // reads the real computer, so it is left out of the isolated run
     public async Task Sensors_WorkWithoutADriver()
     {
         using var sensors = new GenericHardwarePlugin();

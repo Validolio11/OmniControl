@@ -28,6 +28,9 @@ public sealed class GenericHardwarePlugin : ISensorProviderPlugin, IFanAndPowerP
     [DllImport("powrprof.dll", SetLastError = true)]
     private static extern uint PowerSetActiveScheme(IntPtr userRootPowerKey, ref Guid schemeGuid);
 
+    /// <summary>Chooses a power plan of Windows; 0 means done. Tests put their own here.</summary>
+    internal Func<Guid, uint> ChoosePlan { get; init; } = plan => PowerSetActiveScheme(IntPtr.Zero, ref plan);
+
     public string Id => "hardware.generic";
     public string Name => "Universal Hardware Monitor (LHM + Windows)";
     public string Description => "Універсальний моніторинг CPU/GPU/ОЗП/накопичувачів та керування схемами живлення Windows для будь-якого ПК.";
@@ -314,12 +317,11 @@ public sealed class GenericHardwarePlugin : ISensorProviderPlugin, IFanAndPowerP
             _ => BalancedScheme
         };
 
-        var result = PowerSetActiveScheme(IntPtr.Zero, ref target);
+        var result = ChoosePlan(target);
         if (result != 0 && target == HighPerformanceScheme)
         {
             // Modern Standby laptops sometimes don't have High Performance GUID; fall back to Balanced
-            var fallback = BalancedScheme;
-            result = PowerSetActiveScheme(IntPtr.Zero, ref fallback);
+            result = ChoosePlan(BalancedScheme);
         }
 
         return Task.FromResult(result == 0);

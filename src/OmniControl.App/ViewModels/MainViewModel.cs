@@ -26,7 +26,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly AudioAndEqPlugin _audioPlugin = new();
     private readonly OpenRgbSdkPlugin _openRgbPlugin = new();
     private readonly HidPeripheralRgbPlugin _hidRgbPlugin = new();
-    private readonly WindowsDriverUpdatePlugin _driverPlugin = new();
+    private readonly IDriverUpdatePlugin _driverPlugin = new WindowsDriverUpdatePlugin();
 
     private System.Timers.Timer? _pollTimer;
     private int _polling;

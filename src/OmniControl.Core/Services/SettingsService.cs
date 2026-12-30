@@ -15,9 +15,12 @@ public sealed class SettingsService
     public string SettingsFilePath { get; }
     public AppSettings Current { get; private set; } = new();
 
+    /// <summary>Tests keep their settings elsewhere, never in the file of the user.</summary>
+    internal static string? OtherFolder { get; set; }
+
     public SettingsService()
     {
-        SettingsDirectory = Path.Combine(
+        SettingsDirectory = OtherFolder ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "OmniControl");
         SettingsFilePath = Path.Combine(SettingsDirectory, "settings.json");
