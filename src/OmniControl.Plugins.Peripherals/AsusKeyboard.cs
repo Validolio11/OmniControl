@@ -19,18 +19,29 @@ public static class AsusKeyboard
     /// <summary>True only when the keyboard reports the new time back.</summary>
     public static bool SetSleep(int minutes)
     {
-        int step = minutes == 0 ? Forever : Array.IndexOf(SleepSteps, minutes);
-        if (step < 0) return false;
+        if (SleepCode(minutes) is not { } step) return false;
         return Open<bool?>(link =>
         {
-            if (ReadState(link) == null || link.Ask(0x51, 0x38, 0, 0, (byte)step) == null) return false;
+            if (ReadState(link) == null || link.Ask(0x51, 0x38, 0, 0, step) == null
+                // Without this the time is forgotten as soon as another profile is chosen.
+                || link.Ask(0x50, 0x55) == null) return false;
             Thread.Sleep(200);
             return ReadState(link)?.SleepMinutes == minutes;
         }) == true;
     }
 
-    /// <summary>The set of keys in use, chosen on the keyboard itself. Null while it does not answer.</summary>
-    public static int? ActiveProfile() => Open(link => link.Ask(0x12, 0x00) is { Length: > 10 } reply ? (int?)reply[10] : null);
+    /// <summary>The number the devices know for a time; mice and keyboards count alike.</summary>
+    internal static byte? SleepCode(int minutes) => minutes == 0 ? Forever : Array.IndexOf(SleepSteps, minutes) is >= 0 and var step ? (byte)step : null;
+    internal static int? SleepOf(byte code) => code == Forever ? 0 : code < SleepSteps.Length ? SleepSteps[code] : null;
+
+    // ===== Profiles, 1 to 5, and 6 for the ordinary one =====
+
+    /// <summary>The profile in use. Null while the keyboard does not answer.</summary>
+    public static int? ActiveProfile() => Open(link => AsusMemory.KeyboardActive(link.Ask));
+    public static bool SetProfile(int number) => Open<bool?>(link => ReadState(link) == null ? null : AsusMemory.PickKeyboard(link.Ask, number)) == true;
+    public static ProfileCopy<KeyboardProfile>? CopyToAll(Func<int, IReadOnlyDictionary<int, int>> keys) => Open(link => ReadState(link) == null ? null : AsusMemory.CopyKeyboard(link.Ask, keys));
+    public static bool Restore(Func<int, IReadOnlyDictionary<int, int>> keys, IReadOnlyDictionary<int, KeyboardProfile> before)
+        => Open<bool?>(link => ReadState(link) == null ? null : AsusMemory.RestoreKeyboard(link.Ask, keys, before)) == true;
 
     /// <summary>Gives a key another action; its own code brings the ordinary one back. True only when the keyboard repeats the same change.</summary>
     public static bool SetKey(int key, int action)
@@ -56,7 +67,6 @@ public static class AsusKeyboard
     public static AsusKeyboardState? Parse(ReadOnlySpan<byte> reply)
     {
         if (reply.Length < 12 || reply[10] is 0 or > 100) return null;
-        return reply[6] == Forever ? new AsusKeyboardState(reply[10], 0)
-            : reply[6] < SleepSteps.Length ? new AsusKeyboardState(reply[10], SleepSteps[reply[6]]) : null;
+        return SleepOf(reply[6]) is { } minutes ? new AsusKeyboardState(reply[10], minutes) : null;
     }
 }

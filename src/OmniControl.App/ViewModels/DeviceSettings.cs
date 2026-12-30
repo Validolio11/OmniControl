@@ -22,10 +22,25 @@ public sealed class MouseSettings : Observable
         _tell = tell;
         PickLevel = new RelayCommand(p => { _picked = Convert.ToInt32(p); Changed(nameof(Picked)); Changed(nameof(Dpi)); });
         PickRate = new RelayCommand(p => Rate = Convert.ToInt32(p));
+        PickSleep = new RelayCommand(p => SleepMinutes = Convert.ToInt32(p));
     }
 
     public ICommand PickLevel { get; }
     public ICommand PickRate { get; }
+    public ICommand PickSleep { get; }
+
+    /// <summary>Set once by the owner of the page.</summary>
+    public DeviceProfiles? Profiles { get; internal set; }
+
+    private int _sleep;
+    /// <summary>The mouse has told when it falls asleep.</summary>
+    public bool HasSleep { get; private set; }
+    /// <summary>0 means never.</summary>
+    public int SleepMinutes
+    {
+        get => _sleep;
+        set => Set(ref _sleep, value, () => AsusMouse.SetSleep(value), ok => Tell(ok, value == 0 ? "Миша не засинатиме в цьому профілі" : $"Миша засинатиме через {value} хв"));
+    }
 
     // ===== Kept in the mouse =====
 
@@ -82,6 +97,8 @@ public sealed class MouseSettings : Observable
         if (!same || _picked >= Levels.Count) _picked = state?.ActiveStage ?? 0;
         (Battery, _rate, _snapping) = (state?.Battery, state?.PollingHz ?? 0, state?.AngleSnapping ?? false);
         HasBooster = state?.HasBooster ?? false;
+        (HasSleep, _sleep) = (state?.SleepMinutes != null, state?.SleepMinutes ?? 0);
+        if (Profiles != null) Profiles.Active = state?.Profile;
         _speed = WindowsInput.PointerSpeed;
         _lines = Math.Clamp(WindowsInput.ScrollLines, 1, 20);
         _doubleClick = Math.Clamp(WindowsInput.DoubleClickMs, 200, 900);
@@ -118,6 +135,9 @@ public sealed class KeyboardSettings : Observable
 
     // ===== Kept in a ROG keyboard =====
 
+    /// <summary>Set once by the owner of the page.</summary>
+    public DeviceProfiles? Profiles { get; internal set; }
+
     private string? _model;
     private int _sleep;
 
@@ -135,7 +155,7 @@ public sealed class KeyboardSettings : Observable
         get => _sleep;
         set => Set(ref _sleep, value, () => AsusKeyboard.SetSleep(value), ok =>
         {
-            _tell(!ok ? "Клавіатура не відповіла. Натисніть на ній клавішу й спробуйте ще раз." : value == 0 ? "Клавіатура не засинатиме" : $"Клавіатура засинатиме через {value} хв");
+            _tell(!ok ? "Клавіатура не відповіла. Натисніть на ній клавішу й спробуйте ще раз." : value == 0 ? "Клавіатура не засинатиме в цьому профілі" : $"Клавіатура засинатиме через {value} хв");
             if (!ok) _ = RefreshAsync();
         });
     }
@@ -146,6 +166,7 @@ public sealed class KeyboardSettings : Observable
         _model = await Task.Run(() => AsusPaired.Names().Keyboard);
         var state = _model == null ? null : await Task.Run(AsusKeyboard.Read);
         (HasMemory, Battery, _sleep) = (state != null, state?.Battery, state?.SleepMinutes ?? 0);
+        if (Profiles != null) Profiles.Active = state == null ? null : await Task.Run(AsusKeyboard.ActiveProfile);
         Changed(string.Empty);
     }
 

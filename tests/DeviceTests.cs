@@ -149,7 +149,7 @@ public class DeviceTests
     // Replies recorded from a mouse behind the ROG Omni receiver, without the report number.
     private static readonly byte[] DpiReply = Convert.FromHexString("120402000700070 00F000F001F001F003F003F00".Replace(" ", ""));
     private static readonly byte[] SettingsReply = Convert.FromHexString("12040000FFFFFFFFFFFFFFFF3305020000000000");
-    private static readonly byte[] ProfileReply = Convert.FromHexString("120000000008000700050702 03FFFF1800030000".Replace(" ", ""));
+    private static readonly byte[] ProfileReply = Convert.FromHexString("120000000800070005070203 FFFF180003000000".Replace(" ", ""));
     private static readonly byte[] PowerReply = Convert.FromHexString("1207000056FF1EA60F0000010000000000000000");
 
     [Fact]
@@ -157,7 +157,8 @@ public class DeviceTests
     {
         var state = AsusMouse.Parse(DpiReply, SettingsReply, ProfileReply, PowerReply)!;
         Assert.Equal(new[] { 400, 800, 1600, 3200 }, state.Dpi);
-        Assert.Equal((1, 1000, 12, false, (int?)86), (state.ActiveStage, state.PollingHz, state.DebounceMs, state.AngleSnapping, state.Battery));
+        Assert.Equal((2, 1000, 12, false, (int?)86), (state.ActiveStage, state.PollingHz, state.DebounceMs, state.AngleSnapping, state.Battery));
+        Assert.Equal(((int?)2, (int?)0), (state.Profile, state.SleepMinutes));
     }
 
     [Theory]

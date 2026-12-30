@@ -3,7 +3,7 @@ using HidSharp;
 
 namespace OmniControl.Plugins.Peripherals;
 
-public sealed record AsusMouseState(int[] Dpi, int ActiveStage, int PollingHz, int DebounceMs, bool AngleSnapping, int? Battery, bool HasBooster = false);
+public sealed record AsusMouseState(int[] Dpi, int ActiveStage, int PollingHz, int DebounceMs, bool AngleSnapping, int? Battery, bool HasBooster = false, int? Profile = null, int? SleepMinutes = null);
 
 /// <summary>
 /// Settings kept in the memory of an ASUS ROG mouse, wired or behind the ROG Omni receiver.
@@ -31,6 +31,31 @@ public static class AsusMouse
     /// <summary>True only when the mouse reports the new rate back.</summary>
     public static bool SetRate(int hz) => Array.IndexOf(Rates, hz) is >= 0 and var index
         && Write(RateField, (ushort)index, may: s => hz <= PlainRate || s.HasBooster, isDone: s => s.PollingHz == hz);
+    /// <summary>0 means never. The warning about a low charge shares the command and stays as it is.</summary>
+    public static bool SetSleep(int minutes) => AsusKeyboard.SleepCode(minutes) is { } code
+        && Use<bool?>(talk => AsusMemory.ReadMouse(talk) is { } now ? AsusMemory.WriteMouse(talk, now with { Sleep = code }) : null) == true;
+
+    // ===== Profiles, numbered from 0 =====
+
+    public static bool SetProfile(int number) => Use<bool?>(talk => AsusMemory.PickMouse(talk, number)) == true;
+    public static ProfileCopy<MouseProfile>? CopyToAll() => Use(AsusMemory.CopyMouse);
+    public static bool Restore(IReadOnlyDictionary<int, MouseProfile> before) => Use<bool?>(talk => AsusMemory.RestoreMouse(talk, before)) == true;
+
+    /// <summary>Only a mouse that has answered with values that make sense.</summary>
+    private static T? Use<T>(Func<AsusMemory.Talk, T?> work)
+    {
+        lock (AsusLink.Gate)
+        {
+            foreach (var device in Candidates())
+            {
+                bool isKnown = false;
+                var done = AsusLink.Open(device, link => (isKnown = ReadState(link) is { Profile: not null }) ? work(link.Ask) : default);
+                if (isKnown) return done;
+            }
+            return default;
+        }
+    }
+
     public static bool SetAngleSnapping(bool on) => Write(SnappingField, (ushort)(on ? 1 : 0));
 
     /// <summary>
@@ -113,7 +138,8 @@ public static class AsusMouse
         if (rate >= Rates.Length || settings[14] > 7) return null;
         int stage = profile.Length > 11 && profile[11] is >= 1 and <= Stages ? profile[11] - 1 : 0;
         int? battery = power.Length > 4 && power[4] is > 0 and <= 100 ? power[4] : null;
-        return new AsusMouseState(levels, stage, Rates[rate], 4 + 4 * settings[14], settings[16] == 1, battery, hasBooster);
+        return new AsusMouseState(levels, stage, Rates[rate], 4 + 4 * settings[14], settings[16] == 1, battery, hasBooster,
+            profile.Length > 10 && profile[10] < AsusMemory.MouseProfiles ? profile[10] : null, power.Length > 5 ? AsusKeyboard.SleepOf(power[5]) : null);
     }
 
     private static IEnumerable<HidDevice> Candidates() => AsusLink.Find(SettingsUsage);

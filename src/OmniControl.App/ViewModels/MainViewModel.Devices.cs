@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using OmniControl.Core.Models;
+using OmniControl.Plugins.Peripherals;
 using OmniControl.Plugins.Peripherals.Audio;
 
 namespace OmniControl.App.ViewModels;
@@ -56,6 +57,7 @@ public sealed partial class MainViewModel
         Mouse = new MouseSettings(text => StatusToast = text);
         Keyboard = new KeyboardSettings(text => StatusToast = text);
         KeyMap = new KeyMap(Settings, _settingsService.Save, text => StatusToast = text);
+        BuildProfiles();
         Receiver = new HeadsetReceiver(Settings, _settingsService.Save, text => StatusToast = text);
         Wireless = new WirelessHeadphones(text => StatusToast = text, async () => { await RefreshAudioAsync(); await RefreshDeviceSettingsAsync(); });
         PickDevice = new RelayCommand(p =>
@@ -68,6 +70,58 @@ public sealed partial class MainViewModel
         CloseDiagnostics = new RelayCommand(_ => DiagnosticsOutput = "");
         ShowGains(GainsOf(SelectedEqId));
         foreach (var band in EqBands) band.PropertyChanged += (_, _) => OnBandMoved();
+    }
+
+    private void BuildProfiles()
+    {
+        // The device shows the light of the chosen profile, and the light of this program comes back over it.
+        async Task Changed()
+        {
+            await Task.WhenAll(Mouse.RefreshAsync(), Keyboard.RefreshAsync(), KeyMap.RefreshAsync());
+            if (!_isDisposed) await RestoreLightsAsync();
+        }
+        void Say(string text) => StatusToast = text;
+
+        IReadOnlyDictionary<int, MouseProfile>? mouse = null;
+        Mouse.Profiles = new DeviceProfiles(Enumerable.Range(0, AsusMemory.MouseProfiles).Select(n => new ProfileChoice(n, $"{n + 1}", $"{n + 1} у миші")).ToArray(),
+            "Миша не відповіла. Поворухніть її й спробуйте ще раз.",
+            "Записати DPI, частоту, вирівнювання й сон цього профілю в решту чотири. Світло й кнопки не змінюються",
+            AsusMouse.SetProfile,
+            () => { var copy = AsusMouse.CopyToAll(); mouse = copy?.Before; return copy?.IsDone == true; },
+            () => mouse != null && AsusMouse.Restore(mouse), Say, Changed);
+
+        IReadOnlyDictionary<int, KeyboardProfile>? keyboard = null;
+        IReadOnlyDictionary<int, int> Known(int number) => Settings.KeyActions.TryGetValue(number, out var keys) ? keys : new Dictionary<int, int>();
+        // What this program knows about the keys follows what was written.
+        void Remember(IEnumerable<(int Number, IReadOnlyDictionary<int, int> Keys)> written)
+        {
+            // The settings belong to the window, and the keyboard is written to in the background.
+            System.Windows.Application.Current?.Dispatcher.Invoke(() =>
+            {
+                foreach (var (number, keys) in written) Settings.KeyActions[number] = new Dictionary<int, int>(keys);
+                _settingsService.Save();
+            });
+        }
+        Keyboard.Profiles = new DeviceProfiles(Enumerable.Range(1, AsusMemory.KeyboardProfiles).Select(n => n < AsusMemory.KeyboardProfiles
+                ? new ProfileChoice(n, $"{n}", $"{n} у клавіатурі") : new ProfileChoice(n, "Тип.", "типовий у клавіатурі")).ToArray(),
+            "Клавіатура не відповіла. Натисніть на ній клавішу й спробуйте ще раз.",
+            "Записати сон і змінені клавіші цього профілю в решту. Світло не змінюється",
+            AsusKeyboard.SetProfile,
+            () =>
+            {
+                int? mine = AsusKeyboard.ActiveProfile();
+                var copy = AsusKeyboard.CopyToAll(Known);
+                keyboard = copy?.Before;
+                if (copy?.IsDone != true || mine is not { } own) return false;
+                Remember(copy.Before.Keys.Select(n => (n, Known(own))).ToArray());
+                return true;
+            },
+            () =>
+            {
+                if (keyboard == null || !AsusKeyboard.Restore(Known, keyboard)) return false;
+                Remember(keyboard.Select(k => (k.Key, k.Value.Keys)).ToArray());
+                return true;
+            }, Say, Changed);
     }
 
     public async Task RefreshDeviceSettingsAsync()
