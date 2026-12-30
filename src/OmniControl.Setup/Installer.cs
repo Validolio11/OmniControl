@@ -112,7 +112,7 @@ namespace OmniControl.Setup
             _tell(10, "Закриваю програму");
             StopProgram();
             _tell(35, "Повертаю вентилятори ноутбуку");
-            if (IsInstalled) { Run(Exe, "--give-back"); Run(Exe, "--unregister"); }
+            if (IsInstalled) Log("fans given back: " + (Run(Exe, "--give-back") == 0) + ", tasks removed: " + (Run(Exe, "--unregister") == 0));
             _tell(60, "Видаляю файли");
             try { File.Delete(Shortcut); } catch (IOException) { }
             Delete(App); Delete(Old); Delete(Fresh); Delete(Path.Combine(_root, "update"));
@@ -192,7 +192,7 @@ namespace OmniControl.Setup
         private void AddToList()
         {
             string version = FileVersionInfo.GetVersionInfo(Exe).ProductVersion ?? "";
-            long size = new DirectoryInfo(_root).EnumerateFiles("*", SearchOption.AllDirectories).Where(f => f.FullName.StartsWith(App, StringComparison.OrdinalIgnoreCase)).Sum(f => f.Length);
+            long size = new DirectoryInfo(App).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length);
             using (var all = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
             using (var key = all.CreateSubKey(Listed))
             {

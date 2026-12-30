@@ -19,7 +19,7 @@ public static class Program
         // The installer lets the program itself do what only it knows.
         if (args is ["--register", var start] && Environment.ProcessPath is { } exe) { Environment.ExitCode = AutoStart.Register(exe, start switch { "on" => true, "off" => false, _ => null }) ? 0 : 1; return; }
         if (args is ["--unregister"]) { AutoStart.Unregister(); return; }
-        if (args is ["--give-back"]) { GiveBackAsync().Wait(TimeSpan.FromSeconds(15)); return; }
+        if (args is ["--give-back"]) { var done = GiveBackAsync(); Environment.ExitCode = done.Wait(TimeSpan.FromSeconds(15)) && done.Result ? 0 : 1; return; }
 
         if (!args.Contains("--minimized") && Handover.CallRunning()) return;
         // Who says no to the question of Windows still gets everything that needs no rights.
@@ -31,10 +31,10 @@ public static class Program
     }
 
     /// <summary>Before the program is removed: the laptop cools itself by its own rules again.</summary>
-    private static async Task GiveBackAsync()
+    private static async Task<bool> GiveBackAsync()
     {
         using var laptop = new GigabyteLaptopPlugin();
         await laptop.InitializeAsync().ConfigureAwait(false);
-        await laptop.SetFanModeAsync(FanControlMode.Auto).ConfigureAwait(false);
+        return await laptop.SetFanModeAsync(FanControlMode.Auto).ConfigureAwait(false);
     }
 }

@@ -6,7 +6,11 @@
 
 ## Завантажити
 
-Готовий файл лежить у розділі **Releases**: розпакуйте архів і запустіть `OmniControl.exe`. Потрібні Windows 10 або 11 (x64) і [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0). Програма не підписана, тому Windows може перепитати, чи запускати її.
+Завантажте `OmniControl-Setup-….exe` з розділу [**Releases**](https://github.com/Validolio11/OmniControl/releases/latest) і запустіть. Потрібні Windows 10 або 11 (x64), усе інше вже всередині. Інсталятор не має сертифіката Microsoft, тому Windows може показати синє вікно: «Докладніше» → «Усе одно виконати».
+
+* Програма стає в `Program Files`, з'являється в меню «Пуск» і в списку встановлених програм, звідки її можна видалити.
+* Дозвіл адміністратора потрібен один раз, під час встановлення. Далі програма запускається без запитів.
+* Нові версії вона знаходить тут, на GitHub, і встановлює сама, коли вікно закрите. Вимикається в налаштуваннях. Кожне оновлення перевіряється за цифровим підписом, а якщо нова версія не запустилася, повертається попередня.
 
 **Перевірено лише на одному ПК:** AORUS 16X 9SG, ROG Falchion RX Low Profile і ROG Keris II Ace через ROG Omni, Arctis Nova 5X. На інших моделях GIGABYTE / AORUS команди вентиляторів і заряду можуть працювати інакше. Ви користуєтеся програмою на власний ризик.
 
@@ -47,7 +51,9 @@
   * Для ROG Falchion RX Low Profile через ROG Omni програма зчитує розташування 68 клавіш і 14 світлодіодів верхньої смуги. Якщо карта недоступна, колір змінюється на всій клавіатурі одночасно. Задня підсвітка AORUS підтримує лише базові режими.
   * Кожен ефект налаштовується окремо: до 8 своїх кольорів або готовий набір, ширина смуги в сантиметрах, чіткість, фон, напрямок, швидкість. Малюнок рахується в міліметрах від центру клавіатури, тому смуга однаково широка на кожній. Клавіатура ноутбука має три ділянки по 11 см, тому вужчі смуги на ній розширюються.
 * `src/OmniControl.Plugins.Drivers` — список драйверів, завантаження і встановлення через **Windows Update** та напряму з **NVIDIA** (файл запускається лише з дійсним підписом NVIDIA), перевірка `winget`, посилання на сайти виробників.
-* `src/OmniControl.App` — сучасний темний WPF-інтерфейс із системним треєм (`--minimized`) та автозапуском через Task Scheduler. Для автозапуску програма копіює себе в `Program Files`, щоб файл, який стартує з правами адміністратора, ніхто не міг підмінити.
+* `src/OmniControl.App` — сучасний темний WPF-інтерфейс із системним треєм (`--minimized`) та автозапуском через Task Scheduler. Дозволу Windows при запуску не питає: ярлик передає старт завданню планувальника.
+* `src/OmniControl.Setup` — інсталятор і видалення (.NET Framework 4.8, який є в кожній Windows 10 і 11).
+* `tools/Signer`, `tools/build-release.ps1` — підпис і збірка випуску.
 
 ## Як працює еквалайзер
 
@@ -70,16 +76,13 @@ Windows грає у другий аудіовихід (наприклад, мо�
 # Збірка Release
 & "$env:USERPROFILE\.dotnet\dotnet.exe" build OmniControl.sln -c Release
 
-# Готовий файл однією програмою (спершу вийдіть з OmniControl у треї)
-& "$env:USERPROFILE\.dotnet\dotnet.exe" publish src\OmniControl.App -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+# Інсталятор у папці release. Підписати його може лише власник ключа
+.\tools\build-release.ps1
 
 # Запуск тестів
 & "$env:USERPROFILE\.dotnet\dotnet.exe" test tests\OmniControl.Tests.csproj -c Release --filter "Category!=LocalHardware"
 
-# Запуск готового портативного 1-файлового .exe
-.\publish\OmniControl.exe
-
-# Або звичайна збірка Release
+# Запуск звичайної збірки
 .\src\OmniControl.App\bin\Release\net8.0-windows\OmniControl.exe
 ```
 
