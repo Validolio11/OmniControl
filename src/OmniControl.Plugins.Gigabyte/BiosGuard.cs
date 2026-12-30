@@ -32,7 +32,14 @@ public sealed class BiosGuard(string file, Func<DateTime>? bootTime = null)
     public IReadOnlyList<string> Blocked { get { lock (_sync) return _note.Blocked.ToArray(); } }
 
     /// <summary>The user wants to try them once more.</summary>
-    public void Forgive() { lock (_sync) Write(_note with { Blocked = new(), Suspected = new() }); }
+    public void Forgive()
+    {
+        lock (_sync)
+        {
+            _note = _note with { Blocked = new(), Suspected = new() };
+            Write(_note);
+        }
+    }
 
     /// <summary>The command that was running when the computer went off, found at this start.</summary>
     public string? Blamed { get; private set; }
@@ -41,8 +48,8 @@ public sealed class BiosGuard(string file, Func<DateTime>? bootTime = null)
     {
         lock (_sync)
         {
-            try { if (File.Exists(file)) _note = JsonSerializer.Deserialize<Note>(File.ReadAllText(file)) ?? _note; }
-            catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { return; }
+            // A whole draft is the newer note: the power went before it took the place of the old one.
+            _note = Read(Draft) ?? Read(file) ?? _note;
             if (_note.Pending is not { } last) return;
             // Without a restart the program was only closed by force, and the command is innocent.
             if (_bootTime() > _note.SentAt)
@@ -72,18 +79,38 @@ public sealed class BiosGuard(string file, Func<DateTime>? bootTime = null)
         lock (_sync) if (_note.Pending != null) Write(_note with { Pending = null });
     }
 
+    private string Draft => file + ".new";
+
+    private static Note? Read(string path)
+    {
+        try { return File.Exists(path) && JsonSerializer.Deserialize<Note>(File.ReadAllText(path)) is { Blocked: not null } note ? note : null; }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>The note in memory changes only together with the one on disk, so a failed write is tried again by the next call.</summary>
     private bool Write(Note note)
     {
-        _note = note;
-        try
+        // An antivirus may hold the file for a moment.
+        for (int attempt = 0; attempt < 3; attempt++)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            // Past the cache of Windows: the power may be gone a moment later.
-            using var stream = new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.Read, 4096, FileOptions.WriteThrough);
-            stream.Write(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(note)));
-            stream.Flush(flushToDisk: true);
-            return true;
+            if (attempt > 0) Thread.Sleep(50);
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                // Past the cache of Windows: the power may be gone a moment later. The old note stays whole until the new one is.
+                using (var stream = new FileStream(Draft, FileMode.Create, FileAccess.Write, FileShare.Read, 4096, FileOptions.WriteThrough))
+                {
+                    stream.Write(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(note)));
+                    stream.Flush(flushToDisk: true);
+                }
+                File.Move(Draft, file, overwrite: true);
+                _note = note;
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        // What was refused must not be found as the newer note at the next start.
+        try { File.Delete(Draft); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return false;
     }
 }

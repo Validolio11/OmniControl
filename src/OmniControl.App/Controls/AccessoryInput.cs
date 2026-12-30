@@ -71,10 +71,11 @@ internal sealed class AccessoryInput(Action<byte> hit, Action<GestureAction> per
 
     public string Configure(DevicePreferences prefs, bool react)
     {
+        var wanted = Wanted(prefs.Actions);
         // An RGB rescan must not interrupt a precision hold or re-register unrelated media keys.
-        if (_window != null && _actions.Count == prefs.Actions.Count && _speed == prefs.PrecisionSpeed &&
+        if (_window != null && _actions.Count == wanted.Count && _speed == prefs.PrecisionSpeed &&
             (_mouse != 0 || !_actions.Keys.Any(g => g <= Gesture.Middle)) &&
-            _actions.All(a => prefs.Actions.TryGetValue(a.Key, out var action) && action == a.Value))
+            _actions.All(a => wanted.TryGetValue(a.Key, out var action) && action == a.Value))
         {
             if (react != _raw)
             {
@@ -86,7 +87,7 @@ internal sealed class AccessoryInput(Action<byte> hit, Action<GestureAction> per
         }
         Clear();
         _speed = prefs.PrecisionSpeed;
-        if (!react && prefs.Actions.Values.All(a => a == GestureAction.Standard)) return "";
+        if (!react && wanted.Count == 0) return "";
         if (_window == null)
         {
             _window = new HwndSource(new HwndSourceParameters("OmniControl.Input") { WindowStyle = unchecked((int)0x80000000), Width = 0, Height = 0 });
@@ -96,10 +97,8 @@ internal sealed class AccessoryInput(Action<byte> hit, Action<GestureAction> per
         }
         var failed = new List<string>();
         if (react && !(_raw = RegisterKeys(true))) failed.Add("реакція клавіш");
-        foreach (var (gesture, action) in prefs.Actions)
+        foreach (var (gesture, action) in wanted)
         {
-            if (!Enum.IsDefined(gesture) || !Enum.IsDefined(action) || action == GestureAction.Standard ||
-                action == GestureAction.Precision && gesture > Gesture.Forward) continue;
             if (gesture >= Gesture.Louder && !RegisterHotKey(_window.Handle, (int)gesture, 0x4000, MediaKey(gesture)))
             {
                 failed.Add(GestureLabel(gesture));
@@ -115,6 +114,11 @@ internal sealed class AccessoryInput(Action<byte> hit, Action<GestureAction> per
         }
         return failed.Count == 0 ? "" : $"Windows не надала доступ до дій — {string.Join(", ", failed)}";
     }
+
+    /// <summary>What really has to be caught. The settings may also hold the usual action, or one this version does not know.</summary>
+    internal static Dictionary<Gesture, GestureAction> Wanted(IEnumerable<KeyValuePair<Gesture, GestureAction>> actions)
+        => actions.Where(a => Enum.IsDefined(a.Key) && Enum.IsDefined(a.Value) && a.Value != GestureAction.Standard
+            && !(a.Value == GestureAction.Precision && a.Key > Gesture.Forward)).ToDictionary(a => a.Key, a => a.Value);
 
     public static string GestureLabel(Gesture key) => key switch
     {

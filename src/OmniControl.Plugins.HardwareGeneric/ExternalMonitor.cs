@@ -52,12 +52,12 @@ public static class ExternalMonitor
     {
         lock (Gate)
         {
-            if (Read() is not var (paths, modes)) return Outcome.Failed;
+            if (Read(out int refusal) is not var (paths, modes)) return Told(refusal);
             var (own, outside) = Split(paths);
             // With the lid closed the monitor is the only screen, and Windows does not allow none.
             if (outside == 0 || own.Length == 0) return Outcome.NoneOutside;
             int error = Set(own, own.Length == PathSize ? AtCorner(modes, own) : modes);
-            if (error != 0) return error == AccessDenied ? Outcome.Denied : Outcome.Failed;
+            if (error != 0) return Told(error);
             Thread.Sleep(1500);
             // Whatever happens, the monitor must come back.
             for (int attempt = 0; attempt < 4; attempt++)
@@ -69,17 +69,23 @@ public static class ExternalMonitor
         }
     }
 
+    /// <summary>A locked Windows refuses both to tell and to change the screens. That is a reason to wait, not a failure.</summary>
+    internal static Outcome Told(int error) => error == AccessDenied ? Outcome.Denied : Outcome.Failed;
+
     private static int Set(byte[] paths, byte[] modes)
         => SetDisplayConfig((uint)(paths.Length / PathSize), paths, (uint)(modes.Length / ModeSize), modes, Apply | Supplied | AllowChanges);
 
-    internal static (byte[] Paths, byte[] Modes)? Read()
+    internal static (byte[] Paths, byte[] Modes)? Read() => Read(out _);
+
+    private static (byte[] Paths, byte[] Modes)? Read(out int error)
     {
+        error = 0;
         for (int attempt = 0; attempt < 3; attempt++)
         {
-            if (GetDisplayConfigBufferSizes(OnlyActive, out uint p, out uint m) != 0) return null;
+            if ((error = GetDisplayConfigBufferSizes(OnlyActive, out uint p, out uint m)) != 0) return null;
             var (paths, modes) = (new byte[p * PathSize], new byte[m * ModeSize]);
             // The number of screens may change between the two calls.
-            if (QueryDisplayConfig(OnlyActive, ref p, paths, ref m, modes, IntPtr.Zero) == 0)
+            if ((error = QueryDisplayConfig(OnlyActive, ref p, paths, ref m, modes, IntPtr.Zero)) == 0)
                 return (paths[..(int)(p * PathSize)], modes[..(int)(m * ModeSize)]);
         }
         return null;

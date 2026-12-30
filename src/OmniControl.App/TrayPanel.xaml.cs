@@ -61,8 +61,9 @@ public partial class TrayPanel : Window
 
     protected override void OnClosing(CancelEventArgs e)
     {
-        // Alt+F4 hides the panel; the application closes it for real on exit.
-        if (System.Windows.Application.Current?.MainWindow?.IsLoaded == true) { e.Cancel = true; Hide(); }
+        // Alt+F4 only hides the panel: a closed window can never be shown again. The end of the application does not ask.
+        e.Cancel = true;
+        Hide();
         base.OnClosing(e);
     }
 }

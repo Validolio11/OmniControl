@@ -62,7 +62,7 @@ public sealed class MouseSettings : Observable
             if (dpi == Levels[level].Dpi) return;
             Levels[level].Dpi = dpi;
             int shown = 0;
-            Set(ref shown, dpi, () => AsusMouse.SetDpi(level, dpi), ok => Tell(ok, $"DPI {dpi} збережено в миші"));
+            Set(ref shown, dpi, () => AsusMouse.SetDpi(level, dpi), ok => Tell(ok, $"DPI {dpi} збережено в миші"), slot: $"{nameof(Dpi)} {level}");
         }
     }
 

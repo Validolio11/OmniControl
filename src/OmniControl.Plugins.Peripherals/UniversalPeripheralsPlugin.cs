@@ -43,6 +43,7 @@ public sealed class UniversalPeripheralsPlugin : IPeripheralPlugin
         return await Task.Run(() =>
         {
             var results = new List<PeripheralDeviceInfo>();
+            string? problem = null;
             var seenVidPid = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             // 1. Scan USB HID gaming devices via HidSharp
@@ -83,14 +84,14 @@ public sealed class UniversalPeripheralsPlugin : IPeripheralPlugin
             }
             catch (Exception ex)
             {
-                StatusMessage = $"Помилка HID-сканування: {ex.Message}";
+                problem = ex.Message;
             }
 
             // 2. Scan Bluetooth peripherals (e.g. SteelSeries Arctis Nova 5X, BT mice/keyboards)
             ScanBluetoothDevices(results);
 
             _cachedDevices = results;
-            StatusMessage = $"Активно (знайдено пристроїв: {results.Count})";
+            StatusMessage = problem == null ? $"Активно (знайдено пристроїв: {results.Count})" : $"Помилка HID-сканування: {problem}";
             return (IReadOnlyList<PeripheralDeviceInfo>)results;
         }, cancellationToken);
     }

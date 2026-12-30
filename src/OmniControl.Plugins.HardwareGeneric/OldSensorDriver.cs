@@ -17,6 +17,7 @@ public static class OldSensorDriver
     public static bool Remove()
     {
         string? path = ImagePath();
+        bool isFileGone = true;
         if (path != null)
         {
             // The name alone is not proof: the service must run our own file.
@@ -29,13 +30,18 @@ public static class OldSensorDriver
                     service.Stop();
                     service.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(5));
                 }
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or System.ServiceProcess.TimeoutException) { }
+            // Also when it did not stop in time: Windows then removes the service at the next restart.
+            try
+            {
                 using var delete = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "sc.exe"), $"delete {Service}") { CreateNoWindow = true, UseShellExecute = false });
                 delete?.WaitForExit(5000);
             }
-            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or System.ServiceProcess.TimeoutException) { }
-            RemoveFile(Path.GetDirectoryName(path)!);
+            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
+            isFileGone = RemoveFile(Path.GetDirectoryName(path)!);
         }
-        return RemoveFile(AppContext.BaseDirectory) && ImagePath() == null;
+        return isFileGone & RemoveFile(AppContext.BaseDirectory) && ImagePath() == null;
     }
 
     private static string? ImagePath()

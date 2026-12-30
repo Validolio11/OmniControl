@@ -79,7 +79,15 @@ public sealed class SettingsService
         return loaded;
     }
 
+    private readonly object _saving = new();
+
     public void Save()
+    {
+        // The window and the work behind it may save at the same moment, and both write the same draft.
+        lock (_saving) Write();
+    }
+
+    private void Write()
     {
         // What could not be read must not be lost: without a copy of it nothing is written.
         if (_isUnread && File.Exists(SettingsFilePath) && !KeepAside()) return;

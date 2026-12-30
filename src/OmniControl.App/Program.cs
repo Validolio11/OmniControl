@@ -36,7 +36,7 @@ public static class Program
         using var laptop = new GigabyteLaptopPlugin();
         await laptop.InitializeAsync().ConfigureAwait(false);
         // Without this program nobody would turn the NVIDIA card on again.
-        if (new OmniControl.Core.Services.SettingsService().Current.IsCardOff)
+        if (new OmniControl.Core.Services.SettingsService().Load().IsCardOff)
         {
             var card = new OmniControl.Plugins.HardwareGeneric.NvidiaCard();
             await laptop.SetCardPowerAsync(true).ConfigureAwait(false);

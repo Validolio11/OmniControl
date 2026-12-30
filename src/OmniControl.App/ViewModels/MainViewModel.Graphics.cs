@@ -185,11 +185,11 @@ public sealed partial class MainViewModel
     internal async Task FollowHertzAsync(bool onBattery)
     {
         bool isCalm = onBattery && SaveOnBattery && await _gigabytePlugin.GetGraphicsAsync() == GraphicsMode.Saving;
-        await Task.Run(() =>
+        bool isChanged = await Task.Run(() =>
         {
             if (isCalm && Settings.HertzBefore == null)
             {
-                if (_panel.IsOnNvidia != false || _panel.Hertz is not { } now || now <= CalmHertz || !_panel.Set(CalmHertz)) return;
+                if (_panel.IsOnNvidia != false || _panel.Hertz is not { } now || now <= CalmHertz || !_panel.Set(CalmHertz)) return false;
                 Settings.HertzBefore = now;
             }
             else if (!isCalm && Settings.HertzBefore is { } before)
@@ -197,9 +197,11 @@ public sealed partial class MainViewModel
                 if (_panel.Hertz == CalmHertz) _panel.Set(before);
                 Settings.HertzBefore = null;
             }
-            else return;
-            _settingsService.Save();
+            else return false;
+            return true;
         });
+        // Not in the background: the lists in the settings may change while they are written.
+        if (isChanged) _settingsService.Save();
     }
 
     /// <summary>What went with the charger comes back with it. A battery mode chosen on the home page stays.</summary>

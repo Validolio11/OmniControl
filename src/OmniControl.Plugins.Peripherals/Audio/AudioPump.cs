@@ -167,8 +167,10 @@ public sealed class AudioPump : IDisposable
 
     public void Dispose()
     {
+        if (_stop.SafeWaitHandle.IsClosed) return;
         _stop.Set();
-        if (_thread.IsAlive && Thread.CurrentThread != _thread) _thread.Join(2000);
+        // A thread that hangs in a driver still looks at the signal when it wakes up.
+        if (!_thread.IsAlive || (Thread.CurrentThread != _thread && _thread.Join(2000))) _stop.Dispose();
     }
 
     [DllImport("avrt.dll", CharSet = CharSet.Unicode)]

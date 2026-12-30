@@ -50,12 +50,12 @@ public sealed class ZonedKeyboard(LightController controller) : LaptopLight(cont
             var wanted = Colours(brush, LightingPattern.Now);
             if (LightingPattern.IsAnimated(state.Effect))
             {
-                if (!Prepare(wanted[0])) return false;
+                if (!Prepare(state.Hex, wanted)) return false;
                 _animation = new Show(this, state, brush);
                 return true;
             }
             // Dark is black areas: with an "off" effect the areas would flash, and the back of the laptop would go dark as well.
-            return Prepare(RgbColor.FromHex(state.Hex)) && Zones.Select((zone, n) => Controller.Send(LightProtocol.ZoneColour(zone, wanted[n], LightProtocol.MaxLevel))).ToArray().All(ok => ok)
+            return Prepare(state.Hex, wanted) && Zones.Select((zone, n) => Controller.Send(LightProtocol.ZoneColour(zone, wanted[n], LightProtocol.MaxLevel))).ToArray().All(ok => ok)
                 && Zones.Select((zone, n) => LightProtocol.HasColour(Controller.Ask(LightProtocol.Question(zone)), wanted[n])).All(ok => ok);
         }
     }
@@ -69,15 +69,15 @@ public sealed class ZonedKeyboard(LightController controller) : LaptopLight(cont
     /// Makes the areas ready for colours. They stay ready, at full level: the brightness is in the colours.
     /// So on, off and every new colour need no effect in between, which would be seen as a flash.
     /// </summary>
-    private bool Prepare(RgbColor first)
+    private bool Prepare(string hex, IReadOnlyList<RgbColor> colours)
     {
         if (LightProtocol.IsReadyForColours(Controller.Ask(LightProtocol.Question(EffectArea)), LightProtocol.MaxLevel)) return true;
         HasMovedBack = true;
-        // Until the areas are painted the back copies the keyboard, so that is done at once.
-        return Start(first, 100, RgbEffectMode.Static) && PaintAll(first);
+        // Until the areas are painted the back copies the keyboard, so that is done at once, and with the brightness that is wanted.
+        // The effect itself gets the plain colour: a dark one would be taken for white, the last of its seven.
+        return Start(RgbColor.FromHex(hex), 100, RgbEffectMode.Static)
+            && Zones.Select((zone, n) => (zone, n)).All(z => Controller.Send(LightProtocol.ZoneColour(z.zone, colours[z.n], LightProtocol.MaxLevel)));
     }
-
-    private bool PaintAll(RgbColor color) => Zones.All(zone => Controller.Send(LightProtocol.ZoneColour(zone, color, LightProtocol.MaxLevel)));
 
     private bool Start(RgbColor color, int percent, RgbEffectMode mode)
     {
@@ -110,6 +110,9 @@ public sealed class ZonedKeyboard(LightController controller) : LaptopLight(cont
     private sealed class Painter(LightController controller)
     {
         private readonly RgbColor?[] _shown = new RgbColor?[Zones.Length];
+
+        /// <summary>The keyboard may show something else now, so every area is sent again.</summary>
+        public void Forget() => Array.Clear(_shown);
 
         public bool Paint(IReadOnlyList<RgbColor> colours)
         {
@@ -150,7 +153,8 @@ public sealed class ZonedKeyboard(LightController controller) : LaptopLight(cont
                 // After a long gap the computer has slept, and the keyboard may have forgotten its state.
                 bool isLost = Environment.TickCount64 - last > Retry.TotalMilliseconds;
                 var colours = Colours(_brush, LightingPattern.Now).Select(Soften).ToArray();
-                bool ok = (!isLost || keyboard.Prepare(colours[0])) && painter.Paint(colours);
+                if (isLost) painter.Forget();
+                bool ok = (!isLost || keyboard.Prepare(State.Hex, colours)) && painter.Paint(colours);
                 if (ok) last = Environment.TickCount64;
                 stop.WaitHandle.WaitOne(ok ? TimeSpan.FromMilliseconds(32) : Retry);
             }

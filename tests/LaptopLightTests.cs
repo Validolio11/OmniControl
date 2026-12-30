@@ -148,6 +148,16 @@ public class LaptopLightTests
         Assert.Equal(back, _backPipe.Commands.Count);
     }
 
+    [Theory]
+    [InlineData(40, "66")]
+    [InlineData(0, "00")]
+    public void Keyboard_ThatHasToBePreparedDoesNotFlashAtFullBrightness(int percent, string red)
+    {
+        Assert.True(_lights.ApplyKeyboard(Red, percent, RgbEffectMode.Static));
+        Assert.Equal("080201053201", _keyboardPipe.Changes.First()); // red, not the white that black would be taken for
+        Assert.All(_keyboardPipe.Changes.Skip(1), c => Assert.Equal(red + "000032", c[4..]));
+    }
+
     [Fact]
     public void Keyboard_GivesTheBackItsLightAgainAfterAnEffect()
     {

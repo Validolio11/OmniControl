@@ -37,9 +37,10 @@ public sealed class FanCurveChart : ThemedVisual
     {
         var chart = (FanCurveChart)d;
         if (e.OldValue is IReadOnlyList<FanPoint> oldPoints)
-            foreach (var p in oldPoints) p.PropertyChanged -= chart.OnDutyChanged;
+            foreach (var p in oldPoints) PropertyChangedEventManager.RemoveHandler(p, chart.OnDutyChanged, string.Empty);
+        // The points outlive the page, so they must not hold on to its chart.
         if (e.NewValue is IReadOnlyList<FanPoint> points)
-            foreach (var p in points) p.PropertyChanged += chart.OnDutyChanged;
+            foreach (var p in points) PropertyChangedEventManager.AddHandler(p, chart.OnDutyChanged, string.Empty);
     }
 
     private void OnDutyChanged(object? sender, PropertyChangedEventArgs e) => InvalidateVisual();

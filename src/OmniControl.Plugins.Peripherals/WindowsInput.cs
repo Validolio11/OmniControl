@@ -35,21 +35,21 @@ public static class WindowsInput
     /// <summary>Pressing Shift five times opens the Sticky Keys question, which interrupts games.</summary>
     public static bool StickyKeysShortcut
     {
-        get => (Sticky().Flags & HotkeyActive) != 0;
+        get => Sticky() is { } keys && (keys.Flags & HotkeyActive) != 0;
         set
         {
-            var keys = Sticky();
+            // The other switches live in the same number, so without it nothing is written.
+            if (Sticky() is not { } keys) return;
             keys.Flags = value ? keys.Flags | HotkeyActive : keys.Flags & ~HotkeyActive;
             SystemParametersInfoW(SetStickyKeys, keys.Size, ref keys, Save);
         }
     }
 
     private const uint HotkeyActive = 0x04;
-    private static StickyKeys Sticky()
+    private static StickyKeys? Sticky()
     {
         var keys = new StickyKeys { Size = (uint)Marshal.SizeOf<StickyKeys>() };
-        SystemParametersInfoW(GetStickyKeys, keys.Size, ref keys, 0);
-        return keys;
+        return SystemParametersInfoW(GetStickyKeys, keys.Size, ref keys, 0) ? keys : null;
     }
 
     private static int Read(uint action, int fallback) { int value = 0; return SystemParametersInfoW(action, 0, ref value, 0) ? value : fallback; }

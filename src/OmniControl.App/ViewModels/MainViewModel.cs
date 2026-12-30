@@ -70,13 +70,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         set { _statusToast = value; OnPropertyChanged(); }
     }
 
-    private string _appMemoryBadge = "— МБ";
-    public string AppMemoryBadge
-    {
-        get => _appMemoryBadge;
-        set { _appMemoryBadge = value; OnPropertyChanged(); }
-    }
-
     // Live Hardware Snapshot
     private HardwareSnapshot _snapshot = new();
     private readonly Queue<double?> _cpuSamples = new(30);
@@ -376,8 +369,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         try
         {
             var snap = await Task.Run(() => _pluginManager.CollectHardwareSnapshotAsync(full));
-            using var process = Process.GetCurrentProcess();
-            var memMb = Math.Round(process.WorkingSet64 / (1024.0 * 1024.0), 0);
 
             await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
             {
@@ -391,7 +382,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
                 while (Fans.Count > snap.Fans.Count) Fans.RemoveAt(Fans.Count - 1);
 
                 Snapshot = snap;
-                AppMemoryBadge = $"{memMb:0} МБ";
 
                 if (snap.WinKeyLocked.HasValue) WinKeyLocked = snap.WinKeyLocked.Value;
                 if (snap.DynamicBoostEnabled.HasValue) DynamicBoostEnabled = snap.DynamicBoostEnabled.Value;

@@ -26,7 +26,6 @@ public sealed partial class MainViewModel
     public static Version PresentVersion => typeof(MainViewModel).Assembly.GetName().Version ?? new(0, 0, 0);
     public string AppVersion => $"OmniControl {PresentVersion.ToString(3)}";
     public UpdateStep UpdateStep { get => _updateStep; private set { _updateStep = value; ShowUpdate(); } }
-    public bool HasUpdate => _updateStep is UpdateStep.Found or UpdateStep.Downloading or UpdateStep.Ready or UpdateStep.Installing;
     public bool CanPressUpdate => _updateStep is not (UpdateStep.Checking or UpdateStep.Downloading or UpdateStep.Installing);
     public string UpdateText => _updateStep switch
     {
@@ -55,7 +54,7 @@ public sealed partial class MainViewModel
 
     private void ShowUpdate()
     {
-        foreach (var name in new[] { nameof(UpdateStep), nameof(HasUpdate), nameof(CanPressUpdate), nameof(UpdateText), nameof(UpdateButton), nameof(UpdateHint) }) OnPropertyChanged(name);
+        foreach (var name in new[] { nameof(UpdateStep), nameof(CanPressUpdate), nameof(UpdateText), nameof(UpdateButton), nameof(UpdateHint) }) OnPropertyChanged(name);
     }
 
     /// <summary>The switch shows what Windows really does, whoever has set it.</summary>

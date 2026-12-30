@@ -45,15 +45,6 @@ public sealed class FanChannelInfo
     public string SourcePlugin { get; set; } = string.Empty;
 }
 
-public sealed class SensorReading
-{
-    public string Id { get; set; } = string.Empty;
-    public string Category { get; set; } = string.Empty;
-    public string Name { get; set; } = string.Empty;
-    public double Value { get; set; }
-    public string Unit { get; set; } = string.Empty;
-}
-
 public sealed class HardwareSnapshot
 {
     public DateTime Timestamp { get; set; } = DateTime.Now;
@@ -86,16 +77,14 @@ public sealed class HardwareSnapshot
     public GraphicsMode? Graphics { get; set; }
 
     public FanControlMode CurrentFanMode { get; set; } = FanControlMode.Auto;
-    public PerformanceProfile CurrentProfile { get; set; } = PerformanceProfile.Balanced;
 
     public List<FanChannelInfo> Fans { get; set; } = new();
-    public List<SensorReading> ExtraSensors { get; set; } = new();
 
     /// <summary>The same readings on their own: whoever still writes to the old one changes nothing here.</summary>
     public HardwareSnapshot Copy()
     {
         var copy = (HardwareSnapshot)MemberwiseClone();
-        (copy.Fans, copy.ExtraSensors) = (new(Fans), new(ExtraSensors));
+        copy.Fans = new(Fans);
         return copy;
     }
 }

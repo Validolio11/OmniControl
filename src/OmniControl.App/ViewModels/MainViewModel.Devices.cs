@@ -17,7 +17,6 @@ public sealed partial class MainViewModel
     public WirelessHeadphones Wireless { get; private set; } = null!;
 
     public ICommand PickDevice { get; private set; } = null!;
-    public ICommand PickBand { get; private set; } = null!;
     public ICommand CloseDiagnostics { get; private set; } = null!;
 
     /// <summary>"mouse", "keyboard", "headset" or "omni".</summary>
