@@ -937,18 +937,30 @@
                             Visibility="{Binding HasBlockedCommands, Converter={StaticResource ShowIf}}" />
                 </StackPanel>
                 <Path Grid.Column="1" Data="M60 0L0 170" Stretch="Fill" Width="70" Style="{StaticResource Leader}" />
-                <ItemsControl Grid.Column="2" ItemsSource="{Binding Modules}" Focusable="False" VerticalAlignment="Center">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <CheckBox Style="{StaticResource Switch}" Height="46" Tag="{Binding Icon}" IsChecked="{Binding IsEnabled}" ToolTip="{Binding Details}" AutomationProperties.Name="{Binding Name}">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="{Binding Name}" />
-                                    <Path Style="{StaticResource Icon}" Data="{StaticResource IWarn}" Stroke="{DynamicResource Warm}" Margin="10,0,0,0" ToolTip="Недоступний на цьому ПК" Visibility="{Binding IsMissing, Converter={StaticResource ShowIf}}" />
-                                </StackPanel>
-                            </CheckBox>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                    <!-- The program itself: its version and the way to the next one -->
+                    <DockPanel Margin="12,0,0,0" Height="52" ToolTip="{Binding UpdateHint}">
+                        <Button DockPanel.Dock="Right" VerticalAlignment="Center" Tag="{StaticResource IDownload}" Content="{Binding UpdateButton}" Command="{Binding Update}" IsEnabled="{Binding CanPressUpdate}" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock FontWeight="SemiBold" Text="{Binding AppVersion}" />
+                            <TextBlock FontSize="13" Foreground="{DynamicResource Soft}" Text="{Binding UpdateText}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </DockPanel>
+                    <CheckBox Style="{StaticResource Switch}" Tag="{StaticResource IRefresh}" Content="Оновлювати автоматично" IsChecked="{Binding UpdateAutomatically}" ToolTip="Нова версія з GitHub встановиться сама, коли вікно закрите" />
+                    <Border Style="{StaticResource Divider}" Margin="12,10,0,10" />
+                    <ItemsControl ItemsSource="{Binding Modules}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <CheckBox Style="{StaticResource Switch}" Height="46" Tag="{Binding Icon}" IsChecked="{Binding IsEnabled}" ToolTip="{Binding Details}" AutomationProperties.Name="{Binding Name}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding Name}" />
+                                        <Path Style="{StaticResource Icon}" Data="{StaticResource IWarn}" Stroke="{DynamicResource Warm}" Margin="10,0,0,0" ToolTip="Недоступний на цьому ПК" Visibility="{Binding IsMissing, Converter={StaticResource ShowIf}}" />
+                                    </StackPanel>
+                                </CheckBox>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
             </Grid>
         </ScrollViewer>
     </DataTemplate>

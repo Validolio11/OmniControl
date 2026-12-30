@@ -7,6 +7,9 @@ public sealed class AppSettings
     public bool MinimizeToTray { get; set; } = true;
     public bool StartMinimized { get; set; } = false;
     public bool StartWithWindows { get; set; } = false;
+    /// <summary>New versions from GitHub are installed while the window is closed.</summary>
+    public bool UpdateAutomatically { get; set; } = true;
+    public string LastVersion { get; set; } = "";
 
     public PerformanceProfile LastProfile { get; set; } = PerformanceProfile.Balanced;
     public FanControlMode LastFanMode { get; set; } = FanControlMode.Auto;

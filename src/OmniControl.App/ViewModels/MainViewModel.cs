@@ -45,7 +45,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             if (!_isReady) return;
             StartPollingTimer();
             if (value) _ = PollHardwareAsync(full: true);
-            else _ = Task.Run(() => { _genericPlugin.Rest(); GiveMemoryBack(); });
+            else
+            {
+                _ = Task.Run(() => { _genericPlugin.Rest(); GiveMemoryBack(); });
+                OnNobodyLooks();
+            }
         }
     }
 
@@ -306,7 +310,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         finally { _powerGate.Release(); }
         StartPollingTimer();
         StatusToast = IsAdministrator ? "Готово" : "Для повного керування потрібні права адміністратора";
-        _ = Task.Run(AutoStart.Repair);
+        if (IsAdministrator) _ = ShowAutoStartAsync();
+        StartUpdates();
         // The charge of the wireless devices takes seconds to read, so nothing waits for it.
         await CheckChargeAsync();
         if (!_isWatched) GiveMemoryBack();
@@ -960,6 +965,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         if (_isDisposed) return;
         _isDisposed = true;
         StopAccessories();
+        _updateTimer?.Stop();
         _installing?.Cancel();
         try { _search?.Cancel(); } catch (ObjectDisposedException) { }
         StopWatchingPower();

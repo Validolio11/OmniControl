@@ -47,6 +47,7 @@ public sealed partial class MainViewModel
         }));
 
         ToggleZone = Run(ToggleZoneAsync);
+        Update = Run(_ => PressUpdateAsync());
         AllowCommands = Do(_ =>
         {
             _gigabytePlugin.AllowCommands();

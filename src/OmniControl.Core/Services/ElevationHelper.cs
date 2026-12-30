@@ -34,8 +34,8 @@ public static class ElevationHelper
                 Verb = "runas"
             };
 
-            Process.Start(startInfo);
-            return true;
+            using var started = Process.Start(startInfo);
+            return started != null;
         }
         catch
         {

@@ -6,11 +6,8 @@ namespace OmniControl.App;
 
 public partial class App : System.Windows.Application
 {
-    private const string ShowSignal = "Global\\OmniControl_Show";
     private Mutex? _singleInstanceMutex;
-    private EventWaitHandle? _show;
-
-    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool AllowSetForegroundWindow(int process);
+    private EventWaitHandle? _show, _exit;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -20,17 +17,14 @@ public partial class App : System.Windows.Application
         base.OnStartup(e);
 
         bool startMinimized = e.Args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
-        _singleInstanceMutex = new Mutex(true, "Global\\OmniControl_SingleInstance_Mutex", out bool createdNew);
+        bool createdNew = false;
+        try { _singleInstanceMutex = new Mutex(true, "Global\\OmniControl_SingleInstance_Mutex", out createdNew); }
+        catch (UnauthorizedAccessException) { } // it belongs to a copy with more rights
         if (!createdNew)
         {
             // The program is already there, so its window is what the user wants to see.
-            if (!startMinimized && EventWaitHandle.TryOpenExisting(ShowSignal, out var show))
-            {
-                AllowSetForegroundWindow(-1);
-                show.Set();
-                show.Dispose();
-            }
-            _singleInstanceMutex.Dispose();
+            if (!startMinimized) Handover.CallRunning();
+            _singleInstanceMutex?.Dispose();
             _singleInstanceMutex = null;
             Shutdown();
             return;
@@ -38,7 +32,9 @@ public partial class App : System.Windows.Application
 
         var mainWindow = new MainWindow(startMinimized);
         MainWindow = mainWindow;
-        _show = new EventWaitHandle(false, EventResetMode.AutoReset, ShowSignal);
+        _show = Handover.ShowSignal();
+        _exit = Handover.ExitSignal();
+        ThreadPool.RegisterWaitForSingleObject(_exit, (_, _) => Dispatcher.InvokeAsync(mainWindow.ExitApplication), null, Timeout.Infinite, executeOnlyOnce: true);
         ThreadPool.RegisterWaitForSingleObject(_show, (_, _) => Dispatcher.InvokeAsync(mainWindow.RestoreFromTray), null, Timeout.Infinite, executeOnlyOnce: false);
         if (!startMinimized)
         {

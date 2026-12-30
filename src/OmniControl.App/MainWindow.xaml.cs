@@ -145,7 +145,7 @@ public partial class MainWindow : Window
         Activate();
     }
 
-    private void ExitApplication()
+    internal void ExitApplication()
     {
         _isRealExit = true;
         if (_trayIcon != null)

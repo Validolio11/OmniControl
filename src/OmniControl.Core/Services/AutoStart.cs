@@ -14,6 +14,8 @@ namespace OmniControl.Core.Services;
 public static class AutoStart
 {
     private const string TaskName = "OmniControlAutoStart";
+    /// <summary>Has no trigger. The shortcut runs it, so the program gets its rights without a question.</summary>
+    private const string StartName = "OmniControl";
     private static readonly XNamespace Ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
 
     public static (bool Success, string Message) Set(bool enable)
@@ -22,6 +24,28 @@ public static class AutoStart
         var (ok, error) = enable ? Create(exe) : Run($"/Delete /F /TN \"{TaskName}\"") is var (code, _, text) ? (code == 0, text) : default;
         return (ok, ok ? enable ? "Автозапуск увімкнено" : "Автозапуск вимкнено" : string.IsNullOrWhiteSpace(error) ? "Windows не змінила автозапуск" : error.Trim());
     }
+
+    /// <summary>For the installer: the task of the shortcut, and the one that starts with Windows. Null leaves that as it is.</summary>
+    public static bool Register(string exe, bool? withWindows)
+    {
+        bool had = IsOn();
+        bool ok = Create(exe, StartName, "--show", isAtLogon: false).Success;
+        if (withWindows ?? had) return Create(exe).Success && ok;
+        if (had) Run($"/Delete /F /TN \"{TaskName}\"");
+        return ok;
+    }
+
+    /// <summary>Whether Windows starts the program. The installer and the user can change that without the page of settings.</summary>
+    public static bool IsOn() => Run($"/Query /TN \"{TaskName}\"").Code == 0;
+
+    public static void Unregister()
+    {
+        foreach (var name in new[] { TaskName, StartName }) Run($"/Delete /F /TN \"{name}\"");
+    }
+
+    /// <summary>Starts this very file with administrator rights through its task. False when there is no such task.</summary>
+    public static bool StartNow(string exe)
+        => Run($"/Query /TN \"{StartName}\" /XML") is { Code: 0 } task && IsOurs(task.Text, exe) && Run($"/Run /TN \"{StartName}\"").Code == 0;
 
     /// <summary>Puts a task of this program right that was made by an earlier version. Does nothing without one.</summary>
     public static bool Repair()
@@ -88,10 +112,10 @@ public static class AutoStart
         }
     }
 
-    public static string Describe(string exe, string user) => $"""
+    public static string Describe(string exe, string user, string arguments = "--minimized", bool isAtLogon = true) => $"""
         <?xml version="1.0" encoding="UTF-16"?>
         <Task version="1.2" xmlns="{Ns}">
-          <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{SecurityElement.Escape(user)}</UserId></LogonTrigger></Triggers>
+          <Triggers>{(isAtLogon ? $"<LogonTrigger><Enabled>true</Enabled><UserId>{SecurityElement.Escape(user)}</UserId></LogonTrigger>" : "")}</Triggers>
           <Principals><Principal id="Author"><UserId>{SecurityElement.Escape(user)}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
           <Settings>
             <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
@@ -101,11 +125,11 @@ public static class AutoStart
             <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
             <Priority>5</Priority>
           </Settings>
-          <Actions Context="Author"><Exec><Command>{SecurityElement.Escape(exe)}</Command><Arguments>--minimized</Arguments></Exec></Actions>
+          <Actions Context="Author"><Exec><Command>{SecurityElement.Escape(exe)}</Command><Arguments>{arguments}</Arguments></Exec></Actions>
         </Task>
         """;
 
-    private static (bool Success, string Error) Create(string exe)
+    private static (bool Success, string Error) Create(string exe, string name = TaskName, string arguments = "--minimized", bool isAtLogon = true)
     {
         if (!IsProtected(exe) && IsWhole(exe))
         {
@@ -116,8 +140,8 @@ public static class AutoStart
         try
         {
             using var user = WindowsIdentity.GetCurrent();
-            File.WriteAllText(file, Describe(exe, user.Name), System.Text.Encoding.Unicode);
-            var (code, _, error) = Run($"/Create /F /TN \"{TaskName}\" /XML \"{file}\"");
+            File.WriteAllText(file, Describe(exe, user.Name, arguments, isAtLogon), System.Text.Encoding.Unicode);
+            var (code, _, error) = Run($"/Create /F /TN \"{name}\" /XML \"{file}\"");
             return (code == 0, error);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return (false, ex.Message); }

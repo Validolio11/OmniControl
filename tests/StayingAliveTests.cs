@@ -42,6 +42,15 @@ public class StayingAliveTests
     }
 
     [Fact]
+    public void StartTask_HasNoTriggerAndOpensTheWindow()
+    {
+        var task = XElement.Parse(AutoStart.Describe(Exe, @"PC\Іван", "--show", isAtLogon: false));
+        string Value(string name) => task.Descendants().Single(e => e.Name.LocalName == name).Value;
+        Assert.Empty(task.Descendants().Single(e => e.Name.LocalName == "Triggers").Elements());
+        Assert.Equal(("--show", "HighestAvailable", Exe), (Value("Arguments"), Value("RunLevel"), Value("Command")));
+    }
+
+    [Fact]
     public void AutoStart_AFileThatAnyoneMayReplaceIsMovedFirst()
     {
         Assert.False(AutoStart.IsProtected(Exe));
