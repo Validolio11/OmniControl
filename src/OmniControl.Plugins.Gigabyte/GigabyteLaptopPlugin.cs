@@ -151,6 +151,14 @@ public sealed class GigabyteLaptopPlugin : ISensorProviderPlugin, IFanAndPowerPl
         snapshot.CurrentFanMode = _slow.CurrentFanMode;
     }
 
+    /// <summary>Only the two temperatures, for whoever asks for them all day.</summary>
+    public async Task<(double? Processor, double? Card)> ReadHeatAsync(CancellationToken cancellationToken = default)
+    {
+        if (!IsEnabled || !_wmi.IsConnected) return (null, null);
+        static double? Real(int? value) => value is > 0 and < 130 ? value : null;
+        return (Real(await _wmi.GetScalarAsync("getCpuTemp", cancellationToken)), Real(await _wmi.GetScalarAsync("getGpuTemp1", cancellationToken)));
+    }
+
     private async Task<HardwareSnapshot> ReadSlowAsync(CancellationToken cancellationToken)
     {
         var snapshot = new HardwareSnapshot();

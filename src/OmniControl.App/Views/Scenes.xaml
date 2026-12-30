@@ -54,10 +54,11 @@
                         Visibility="{Binding IsGraphicsWaiting, Converter={StaticResource ShowIf}}" />
                 <!-- A laptop without the switch keeps the profiles here -->
                 <UniformGrid Canvas.Left="300" Canvas.Top="404" Width="360" Height="84" Rows="1" Visibility="{Binding HasGraphics, Converter={StaticResource HideIf}}">
-                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource ILeaf}" Content="Тихий" Command="{Binding PickProfile}" CommandParameter="Silent" IsChecked="{Binding ActiveProfile, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Silent}" />
-                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IBalance}" Content="Баланс" Command="{Binding PickProfile}" CommandParameter="Balanced" IsChecked="{Binding ActiveProfile, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Balanced}" />
-                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IGame}" Content="Ігровий" Command="{Binding PickProfile}" CommandParameter="Performance" IsChecked="{Binding ActiveProfile, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Performance}" />
-                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IBolt}" Content="Турбо" Command="{Binding PickProfile}" CommandParameter="Turbo" IsChecked="{Binding ActiveProfile, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Turbo}" />
+                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IAuto}" Content="Авто" ToolTip="{Binding AutoText, TargetNullValue=Сам обирає режим за навантаженням і нагрівом}" ToolTipService.InitialShowDelay="600" Command="{Binding PickProfile}" CommandParameter="Auto" IsChecked="{Binding ProfileView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Auto}" />
+                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource ILeaf}" Content="Тихий" Command="{Binding PickProfile}" CommandParameter="Silent" IsChecked="{Binding ProfileView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Silent}" />
+                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IBalance}" Content="Баланс" Command="{Binding PickProfile}" CommandParameter="Balanced" IsChecked="{Binding ProfileView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Balanced}" />
+                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IGame}" Content="Ігровий" Command="{Binding PickProfile}" CommandParameter="Performance" IsChecked="{Binding ProfileView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Performance}" />
+                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IBolt}" Content="Турбо" Command="{Binding PickProfile}" CommandParameter="Turbo" IsChecked="{Binding ProfileView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Turbo}" />
                 </UniformGrid>
 
                 <Button Canvas.Left="0" Canvas.Top="40" Width="190" Style="{StaticResource Bare}" Command="{Binding OpenScene}" CommandParameter="gpu" ToolTip="{Binding GpuName}" AutomationProperties.Name="Відеокарта">
@@ -188,7 +189,8 @@
                     </ui:FanCurveChart.Style>
                 </ui:FanCurveChart>
 
-                <UniformGrid Canvas.Left="210" Canvas.Top="342" Width="540" Height="84" Rows="1">
+                <UniformGrid Canvas.Left="165" Canvas.Top="342" Width="630" Height="84" Rows="1">
+                    <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IAuto}" Content="Авто" ToolTip="Сам обирає один із чотирьох режимів за навантаженням і нагрівом. Гучніше стає за секунди, тихіше через дві спокійні хвилини" ToolTipService.InitialShowDelay="600" Command="{Binding PickFanMode}" CommandParameter="Auto" IsChecked="{Binding FanView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Auto}" />
                     <RadioButton Style="{StaticResource Option}" Tag="{StaticResource ILeaf}" Content="Тихий" ToolTip="Повільні оберти, поки ноутбук теплий. Від 80° швидшають, від 90° повні" ToolTipService.InitialShowDelay="600" Command="{Binding PickFanMode}" CommandParameter="Silent" IsChecked="{Binding FanView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Silent}" />
                     <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IBalance}" Content="Баланс" ToolTip="Майже нечутно до 76°, далі швидкий розгін" ToolTipService.InitialShowDelay="600" Command="{Binding PickFanMode}" CommandParameter="Balanced" IsChecked="{Binding FanView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Balanced}" />
                     <RadioButton Style="{StaticResource Option}" Tag="{StaticResource IGame}" Content="Ігровий" ToolTip="Більше повітря із запасом для довгих ігор" ToolTipService.InitialShowDelay="600" Command="{Binding PickFanMode}" CommandParameter="Performance" IsChecked="{Binding FanView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=Performance}" />
@@ -197,6 +199,15 @@
                     <RadioButton Style="{StaticResource Option}" Tag="{StaticResource ICurve}" Content="Крива" ToolTip="Власна крива" ToolTipService.InitialShowDelay="600" Command="{Binding PickFanMode}" CommandParameter="CustomCurve" IsChecked="{Binding FanView, Mode=OneWay, Converter={StaticResource Is}, ConverterParameter=CustomCurve}" />
                 </UniformGrid>
 
+                <!-- The automatic choice says what it has on and why, in the place where the other modes have their controls -->
+                <TextBlock Canvas.Left="165" Canvas.Top="452" Width="630" TextAlignment="Center" Text="{Binding AutoText}">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource Quiet}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers><DataTrigger Binding="{Binding FanView}" Value="Auto"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
                 <DockPanel Canvas.Left="250" Canvas.Top="444" Width="460" Height="44">
                     <DockPanel.Style>
                         <Style TargetType="DockPanel">

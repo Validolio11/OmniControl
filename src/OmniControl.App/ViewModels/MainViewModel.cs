@@ -127,7 +127,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public PerformanceProfile ActiveProfile
     {
         get => _activeProfile;
-        set { _activeProfile = value; OnPropertyChanged(); OnPropertyChanged(nameof(ProfileName)); OnPropertyChanged(nameof(ProfileLevel)); OnPropertyChanged(nameof(ProfileCurve)); OnPropertyChanged(nameof(FanView)); OnPropertyChanged(nameof(HomeLevel)); }
+        set { _activeProfile = value; OnPropertyChanged(); OnPropertyChanged(nameof(ProfileName)); OnPropertyChanged(nameof(ProfileLevel)); OnPropertyChanged(nameof(ProfileCurve)); OnPropertyChanged(nameof(FanView)); OnPropertyChanged(nameof(ProfileView)); OnPropertyChanged(nameof(AutoText)); OnPropertyChanged(nameof(HomeLevel)); }
     }
 
     private FanControlMode _activeFanMode = FanControlMode.Auto;
@@ -269,6 +269,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         if (s.LastFanMode is FanControlMode.Silent or FanControlMode.Turbo)
             (_activeProfile, s.LastProfile, s.LastFanMode) = s.LastFanMode == FanControlMode.Silent
                 ? (PerformanceProfile.Silent, PerformanceProfile.Silent, FanControlMode.Auto) : (PerformanceProfile.Turbo, PerformanceProfile.Turbo, FanControlMode.Auto);
+        // What was on when the program ended says nothing about now.
+        _isAuto = s.IsProfileAuto;
+        if (_isAuto) _activeProfile = s.LastProfile = PerformanceProfile.Balanced;
         _activeFanMode = s.LastFanMode;
         _fixedFanDuty = s.LastFixedFanPercent;
         _batteryChargeLimit = s.BatteryChargeLimit;
@@ -317,6 +320,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         try { await RestoreFansAsync(); }
         finally { _powerGate.Release(); }
         StartPollingTimer();
+        WatchSituation();
         StatusToast = IsAdministrator ? "Готово" : "Для повного керування потрібні права адміністратора";
         if (IsAdministrator) _ = ShowAutoStartAsync();
         StartUpdates();
@@ -413,12 +417,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private int _profileTurn;
 
-    public async Task SetProfileAsync(PerformanceProfile profile)
+    public Task SetProfileAsync(PerformanceProfile profile) => ChangeProfileAsync(profile, isAuto: false);
+
+    private async Task ChangeProfileAsync(PerformanceProfile profile, bool isAuto)
     {
         int turn = ++_profileTurn;
         var before = Settings.LastProfile;
         // The laptop needs a moment, and the click is answered at once.
         ActiveProfile = profile;
+        IsAuto = isAuto;
         bool plan, fans;
         await _powerGate.WaitAsync();
         try
@@ -429,19 +436,21 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             if (plan || fans)
             {
                 // The user's own choice also stays when the charger comes back.
-                if (IsSaving) Settings.ProfileBeforeBattery = profile;
+                if (IsSaving) Settings.ProfileBeforeBattery = isAuto ? PerformanceProfile.Balanced : profile;
                 Settings.LastProfile = profile;
+                Settings.IsProfileAuto = isAuto;
                 // The fans go with the profile. Another rule can be chosen for them after it, on their own page.
                 Settings.LastFanMode = ActiveFanMode = FanControlMode.Auto;
                 _settingsService.Save();
             }
-            else if (turn == _profileTurn) ActiveProfile = before;
+            else if (turn == _profileTurn) (ActiveProfile, IsAuto) = (before, Settings.IsProfileAuto);
         }
         finally { _powerGate.Release(); }
         if (turn != _profileTurn) return;
 
         StatusToast = !plan && !fans ? "Потрібні права адміністратора для зміни профілю"
             : fans && GigabyteLaptopPlugin.IsRivalRunning ? $"«{MapProfileName(profile)}» увімкнено, але Gigabyte Control Center теж керує вентиляторами"
+            : isAuto && (fans || !IsAdministrator) ? "Режим обирається сам"
             : fans || !IsAdministrator ? $"Профіль «{MapProfileName(profile)}» увімкнено"
             : $"«{MapProfileName(profile)}» увімкнено, але вентилятори не відповіли";
         await PollHardwareAsync(full: true);
@@ -468,6 +477,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         ActiveFanMode = ok ? mode : _activeFanMode;
         if (ok)
         {
+            if (mode != FanControlMode.Auto) IsAuto = Settings.IsProfileAuto = false;
             Settings.LastFanMode = mode;
             Settings.LastFixedFanPercent = duty;
             _settingsService.Save();
@@ -498,6 +508,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         finally { _powerGate.Release(); }
         if (ok)
         {
+            IsAuto = Settings.IsProfileAuto = false;
             ActiveFanMode = FanControlMode.CustomCurve;
             Settings.LastFanMode = ActiveFanMode;
             _settingsService.Save();
@@ -977,6 +988,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         _installing?.Cancel();
         try { _search?.Cancel(); } catch (ObjectDisposedException) { }
         StopWatchingPower();
+        _lookTimer?.Stop();
         _hidRgbPlugin.ZonesChanged -= OnLightsChanged;
         _pollTimer?.Stop();
         _pollTimer?.Dispose();

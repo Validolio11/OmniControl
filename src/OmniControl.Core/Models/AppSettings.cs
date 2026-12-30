@@ -12,6 +12,8 @@ public sealed class AppSettings
     public string LastVersion { get; set; } = "";
 
     public PerformanceProfile LastProfile { get; set; } = PerformanceProfile.Balanced;
+    /// <summary>The program chooses the profile itself.</summary>
+    public bool IsProfileAuto { get; set; }
     public FanControlMode LastFanMode { get; set; } = FanControlMode.Auto;
     public int LastFixedFanPercent { get; set; } = 50;
     public int BatteryChargeLimit { get; set; } = 80;

@@ -36,7 +36,7 @@ public sealed partial class MainViewModel
         static RelayCommand Run(Func<string, Task> action) => new(async p => await action(p?.ToString() ?? ""));
         static RelayCommand Do(Action<string> action) => new(p => action(p?.ToString() ?? ""));
 
-        PickProfile = Run(p => SetProfileAsync(Enum.Parse<PerformanceProfile>(p)));
+        PickProfile = Run(p => p == Auto ? SetAutoAsync() : SetProfileAsync(Enum.Parse<PerformanceProfile>(p)));
         PickFanMode = Run(PickFanModeAsync);
         ApplyFans = Run(_ => ApplyFansAsync());
         AcceptBattery = Run(_ => AcceptBatteryAsync());
@@ -85,8 +85,8 @@ public sealed partial class MainViewModel
 
     /// <summary>Set while a manual speed or a curve is being prepared but not yet applied.</summary>
     private string? _fanDraft;
-    /// <summary>One of the four profiles, or the steady speed or the curve of the user.</summary>
-    public string FanView => _fanDraft ?? (ActiveFanMode is FanControlMode.Fixed or FanControlMode.CustomCurve ? ActiveFanMode.ToString() : ActiveProfile.ToString());
+    /// <summary>One of the four profiles, the automatic one, or the steady speed or the curve of the user.</summary>
+    public string FanView => _fanDraft ?? (ActiveFanMode is FanControlMode.Fixed or FanControlMode.CustomCurve ? ActiveFanMode.ToString() : ProfileView);
 
     /// <summary>What the fans do in the profile, for the chart.</summary>
     public IReadOnlyList<FanPoint> ProfileCurve => Drawn(ActiveProfile);
@@ -98,9 +98,10 @@ public sealed partial class MainViewModel
     private async Task PickFanModeAsync(string mode)
     {
         bool isProfile = Enum.TryParse<PerformanceProfile>(mode, out var profile);
-        _fanDraft = isProfile ? null : mode;
+        _fanDraft = isProfile || mode == Auto ? null : mode;
         OnPropertyChanged(nameof(FanView));
         if (isProfile) await SetProfileAsync(profile);
+        else if (mode == Auto) await SetAutoAsync();
     }
 
     private async Task ApplyFansAsync()

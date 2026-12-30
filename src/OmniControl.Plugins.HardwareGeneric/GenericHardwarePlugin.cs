@@ -94,6 +94,11 @@ public sealed class GenericHardwarePlugin : ISensorProviderPlugin, IFanAndPowerP
         }
     }
 
+    private readonly WorkMeter _work = new();
+
+    /// <summary>How hard the processor and the graphics card work, without the sensors.</summary>
+    public (double? Processor, double? Card) ReadWork() { lock (_work) return _work.Read(); }
+
     private bool _isCardLeft;
 
     /// <summary>While the power of the NVIDIA card changes, nothing here may hold it. Afterwards it is looked for anew.</summary>
@@ -105,6 +110,7 @@ public sealed class GenericHardwarePlugin : ISensorProviderPlugin, IFanAndPowerP
             Rest();
             (_nvidia, _isNvidiaSought) = (null, false);
         }
+        lock (_work) _work.Forget();
         // The name follows the card that is there.
         if (!leave) ReadStaticSystemInfo();
     }
